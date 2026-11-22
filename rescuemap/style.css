@@ -1,0 +1,36 @@
+.hero-percent {
+  font-size: 2.2em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.stat-card {
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+
+.stat-value {
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.map-card {
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.pill-label {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.85em;
+}
+
+.pill-label.live {
+  background-color: alpha(@success_color, 0.18);
+  color: @success_color;
+}
+
+.pill-label.ended {
+  background-color: alpha(currentColor, 0.1);
+}
