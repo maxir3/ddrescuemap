@@ -1,0 +1,192 @@
+"""Find running GNU ddrescue processes and their mapfiles via /proc.
+
+ddrescue is invoked as ``ddrescue [options] infile outfile [mapfile]``. The
+command line of a process is world-readable in /proc even if the process
+runs as root, so the mapfile can be found without privileges. Only relative
+paths need the process' working directory (``/proc/<pid>/cwd``), which is
+not accessible for processes of other users.
+
+This module has no GUI dependencies.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+# Options of ddrescue 1.30 that take an argument (``ddrescue --help``).
+SHORT_WITH_ARG = set("abceEFHiKmorsTxXZ")
+SHORT_OPTIONAL_ARG = set("P")  # only attached: -P5
+LONG_WITH_ARG = {
+    "min-read-rate", "sector-size", "cluster-size", "max-bad-areas",
+    "max-error-rate", "fill-mode", "test-mode", "input-position", "skip-size",
+    "domain-mapfile", "output-position", "retry-passes", "size", "timeout",
+    "extend-outfile", "max-read-errors", "max-read-rate", "bad-sector-data",
+    "continue-on-errno", "cpass", "delay-slow", "log-events", "log-rates",
+    "log-reads", "mapfile-interval", "max-slow-reads", "pause-on-error",
+    "pause-on-pass",
+    # older spellings
+    "max-errors", "logfile-size",
+}
+LONG_OPTIONAL_ARG = {"data-preview"}
+LONG_NO_ARG = {
+    "help", "version", "try-again", "binary-prefixes", "complete-only",
+    "idirect", "odirect", "force", "generate-mode", "check-input-size",
+    "check-on-error", "loose-domain", "retrim", "no-scrape", "no-sweep",
+    "no-trim", "reopen-on-error", "preallocate", "quiet", "reverse", "sparse",
+    "truncate", "unidirectional", "verbose", "ignore-write-errors",
+    "compare-before-write", "synchronous", "ask", "command-mode",
+    "reset-slow", "same-file",
+}
+SHORT_TO_LONG = {"m": "domain-mapfile", "H": "test-mode"}
+
+
+@dataclass(frozen=True)
+class ParsedArgs:
+    positional: list[str]
+    options: dict[str, str]  # long option name -> value (last one wins)
+
+
+def _match_long(name: str) -> str:
+    """Resolve an abbreviated long option like GNU ddrescue's arg parser."""
+    known = LONG_WITH_ARG | LONG_OPTIONAL_ARG | LONG_NO_ARG
+    if name in known:
+        return name
+    candidates = [k for k in known if k.startswith(name)]
+    return candidates[0] if len(candidates) == 1 else name
+
+
+def parse_args(argv: list[str]) -> ParsedArgs:
+    """Split a ddrescue command line (without argv[0]) into its parts."""
+    positional: list[str] = []
+    options: dict[str, str] = {}
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        i += 1
+        if arg == "--":
+            positional.extend(argv[i:])
+            break
+        if arg.startswith("--"):
+            name, eq, value = arg[2:].partition("=")
+            name = _match_long(name)
+            if name in LONG_WITH_ARG and not eq:
+                value = argv[i] if i < len(argv) else ""
+                i += 1
+            options[name] = value
+        elif arg.startswith("-") and len(arg) > 1:
+            j = 1
+            while j < len(arg):
+                c = arg[j]
+                j += 1
+                if c in SHORT_WITH_ARG:
+                    if j < len(arg):
+                        value = arg[j:]
+                    else:
+                        value = argv[i] if i < len(argv) else ""
+                        i += 1
+                    options[SHORT_TO_LONG.get(c, c)] = value
+                    break
+                if c in SHORT_OPTIONAL_ARG:
+                    options[c] = arg[j:]
+                    break
+                options[c] = ""
+        else:
+            positional.append(arg)
+    return ParsedArgs(positional, options)
+
+
+@dataclass(frozen=True)
+class RescueProcess:
+    pid: int
+    uid: int
+    infile: str | None
+    outfile: str | None
+    mapfile: str | None          # absolute if it could be resolved
+    domain_mapfile: str | None
+    cwd: str | None              # None if not accessible
+    cmdline: str
+
+    @property
+    def has_mapfile(self) -> bool:
+        return self.mapfile is not None
+
+    @property
+    def mapfile_resolved(self) -> bool:
+        return self.mapfile is not None and os.path.isabs(self.mapfile)
+
+    @property
+    def mapfile_readable(self) -> bool:
+        return self.mapfile_resolved and os.access(self.mapfile, os.R_OK)
+
+
+def _split_cmdline(raw: bytes) -> list[str]:
+    parts = raw.split(b"\0")
+    if parts and parts[-1] == b"":
+        parts.pop()
+    return [p.decode(errors="surrogateescape") for p in parts]
+
+
+def _resolve(path: str | None, cwd: str | None) -> str | None:
+    if path is None or os.path.isabs(path):
+        return path
+    if cwd is None:
+        return path  # stays relative: cannot be resolved
+    return os.path.normpath(os.path.join(cwd, path))
+
+
+def read_process(pid: int, proc_root: str = "/proc") -> RescueProcess | None:
+    """Return the ddrescue process with this PID, or None."""
+    base = f"{proc_root}/{pid}"
+    try:
+        with open(f"{base}/comm", encoding="utf-8", errors="replace") as f:
+            if f.read().strip() != "ddrescue":
+                return None
+        with open(f"{base}/cmdline", "rb") as f:
+            argv = _split_cmdline(f.read())
+        uid = os.stat(base).st_uid
+    except OSError:
+        return None
+    if not argv:
+        return None  # zombie or kernel thread
+    try:
+        cwd: str | None = os.readlink(f"{base}/cwd")
+    except OSError:
+        cwd = None
+    args = parse_args(argv[1:])
+    pos = args.positional
+    return RescueProcess(
+        pid=pid,
+        uid=uid,
+        infile=_resolve(pos[0], cwd) if len(pos) > 0 else None,
+        outfile=_resolve(pos[1], cwd) if len(pos) > 1 else None,
+        mapfile=_resolve(pos[2], cwd) if len(pos) > 2 else None,
+        domain_mapfile=_resolve(args.options.get("domain-mapfile"), cwd),
+        cwd=cwd,
+        cmdline=" ".join(argv),
+    )
+
+
+def find_rescues(proc_root: str = "/proc") -> list[RescueProcess]:
+    """All running ddrescue processes, sorted by PID."""
+    result = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return result
+    for name in entries:
+        if name.isdigit():
+            p = read_process(int(name), proc_root)
+            if p is not None:
+                result.append(p)
+    return sorted(result, key=lambda p: p.pid)
+
+
+def is_running(pid: int, proc_root: str = "/proc") -> bool:
+    """True if a ddrescue process with this PID still exists."""
+    try:
+        with open(f"{proc_root}/{pid}/comm", encoding="utf-8",
+                  errors="replace") as f:
+            return f.read().strip() == "ddrescue"
+    except OSError:
+        return False
