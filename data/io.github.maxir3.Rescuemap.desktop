@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rescuemap
+GenericName=ddrescue Viewer
+Comment=Live view of GNU ddrescue rescues and mapfiles
+Exec=rescuemap %f
+Icon=io.github.maxir3.Rescuemap
+Terminal=false
+Categories=GTK;System;
+Keywords=ddrescue;mapfile;rescue;recovery;disk;
+StartupNotify=true
