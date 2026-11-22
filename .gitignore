@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+demo/
+packaging/arch/src/
+packaging/arch/pkg/
+*.pkg.tar.*
+graft/
+.ignore
