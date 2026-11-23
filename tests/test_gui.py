@@ -146,6 +146,23 @@ class WindowTest(unittest.TestCase):
             del self.win.is_active
             del app.send_notification
 
+    def test_truncated_read_is_ignored_once(self):
+        path = os.path.join(self.tmp.name, "cut.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.open_and_wait(path))
+        full = self.win.mapfile
+        samples = len(self.win.history.samples)
+        # caught at a line break while ddrescue writes a newer state
+        cut = MAPFILE.replace("2026-11-22 21:15:19", "2026-11-22 21:16:19")
+        cut = cut[:cut.index("0x20000000  0x00001000")]
+        self.rewrite(path, cut)
+        self.assertIs(self.win.mapfile, full)
+        self.assertEqual(len(self.win.history.samples), samples)
+        # still the same file on the next read: a real change, accepted
+        self.rewrite(path, None)
+        self.assertEqual(self.win.mapfile.end, 0x20000000)
+
     def test_tick_survives_errors(self):
         import contextlib
         import io
@@ -163,9 +180,11 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.win._tick_error, "RuntimeError: boom")
 
     def rewrite(self, path, text):
+        """Write ``text`` (None: leave the file as it is) and reload."""
         import time
-        with open(path, "w") as f:
-            f.write(text)
+        if text is not None:
+            with open(path, "w") as f:
+                f.write(text)
         self.win.reload()
         ctx = self.GLib.MainContext.default()
         deadline = time.monotonic() + 5

@@ -359,9 +359,31 @@ def _check_blocks(blocks: list[Block]) -> None:
 
 
 def load(path: str | os.PathLike[str]) -> Mapfile:
-    with open(path, encoding="ascii", errors="replace") as f:
-        text = f.read()
-    return parse(text, os.fspath(path))
+    """Read and parse a mapfile.
+
+    ddrescue rewrites the mapfile in place, so a read can catch it half
+    written. Raises :class:`IncompleteMapfileError` if the file changed
+    while it was read.
+    """
+    with open(path, "rb") as f:
+        before = os.fstat(f.fileno())
+        data = f.read()
+        after = os.fstat(f.fileno())
+    if (len(data) != after.st_size
+            or (before.st_mtime_ns, before.st_size)
+            != (after.st_mtime_ns, after.st_size)):
+        raise IncompleteMapfileError("the file changed while it was read")
+    return parse(data.decode("ascii", errors="replace"), os.fspath(path))
+
+
+def looks_truncated(old: Mapfile, new: Mapfile) -> bool:
+    """True if ``new`` may be a partial read of a newer version of ``old``.
+
+    During a rescue a mapfile never gets shorter and the rescued amount
+    never shrinks. A read that ends exactly at a line break while ddrescue
+    is writing the file passes all syntax checks but lacks the last blocks.
+    """
+    return new.end < old.end or new.totals[FINISHED] < old.totals[FINISHED]
 
 
 def restrict_to_domain(mapfile: Mapfile, domain: Mapfile) -> Mapfile:

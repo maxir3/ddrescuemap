@@ -42,6 +42,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.process_ended = False
         self.mapfile: mf.Mapfile | None = None
         self._file_sig: tuple[int, int] | None = None
+        # signature of a load that looked truncated (see _on_loaded)
+        self._suspect_sig: tuple[int, int] | None = None
         self._load_error: str | None = None
         self.processes: list[procscan.RescueProcess] = []
         self.rate = RateTracker()
@@ -325,6 +327,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.process = process
             self.process_ended = False
             self.rate.reset()
+            self._suspect_sig = None
             self.history = History.load(cache_path(path))
             self._set_mapfile(result.mapfile, result.sig, new_file=True)
             self.stack.set_visible_child_name("main")
@@ -335,6 +338,15 @@ class MainWindow(Adw.ApplicationWindow):
                 self._show_load_error(describe_error(result.error))
                 self._file_sig = result.sig
                 return
+            if (self.mapfile and result.sig != self._suspect_sig
+                    and mf.looks_truncated(self.mapfile, result.mapfile)):
+                # Probably caught while ddrescue was writing it. Keep the
+                # old state; the next tick reads the file again. If it is
+                # still the same file then, the change is real (e.g. a new
+                # rescue with the same mapfile) and is accepted.
+                self._suspect_sig = result.sig
+                return
+            self._suspect_sig = None
             self._set_mapfile(result.mapfile, result.sig)
 
     def _show_load_error(self, reason: str) -> None:

@@ -88,6 +88,38 @@ class ParseTest(unittest.TestCase):
                 f.write(REAL)
             self.assertEqual(mf.load(p).path, p)
 
+    def test_load_detects_change_while_reading(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.map")
+            with open(p, "w") as f:
+                f.write(REAL)
+            real_fstat = os.fstat
+            calls = []
+
+            def fstat(fd):
+                st = real_fstat(fd)
+                calls.append(st)
+                if len(calls) == 2:   # ddrescue wrote between the two calls
+                    with open(p, "a") as f:
+                        f.write("0x0 0x0 ?\n")
+                    return real_fstat(fd)
+                return st
+            mf.os.fstat = fstat
+            try:
+                with self.assertRaises(mf.IncompleteMapfileError):
+                    mf.load(p)
+            finally:
+                mf.os.fstat = real_fstat
+
+    def test_looks_truncated(self):
+        full = mf.parse("0x0 ? 1\n0x0 0x100 +\n0x100 0x100 ?\n")
+        cut = mf.parse("0x0 ? 1\n0x0 0x100 +\n")
+        self.assertTrue(mf.looks_truncated(full, cut))
+        self.assertFalse(mf.looks_truncated(cut, full))
+        self.assertFalse(mf.looks_truncated(full, full))
+        less = mf.parse("0x0 ? 1\n0x0 0x80 +\n0x80 0x180 ?\n")
+        self.assertTrue(mf.looks_truncated(full, less))
+
 
 class CellTest(unittest.TestCase):
     def setUp(self):
