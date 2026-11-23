@@ -94,10 +94,7 @@ class SummaryView(Gtk.Box):
         self.segments.set_mapfile(None)
 
     def redraw(self) -> None:
-        self.segments.queue_draw()
-        for card in self.cards.values():
-            if card.swatch:
-                card.swatch.queue_draw()
+        self.segments.queue_draw()  # swatches follow the theme on their own
 
     def update(self, m: mf.Mapfile, path: str, process: RescueProcess | None,
                binary: bool) -> None:

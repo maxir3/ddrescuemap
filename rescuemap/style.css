@@ -34,3 +34,9 @@
 .pill-label.ended {
   background-color: alpha(currentColor, 0.1);
 }
+
+.small-toggle {
+  padding: 2px 8px;
+  min-height: 24px;
+  font-size: 0.9em;
+}

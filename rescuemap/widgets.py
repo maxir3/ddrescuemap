@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import weakref
 
 import cairo
 import gi
@@ -19,7 +20,7 @@ from .mapfile import (BAD_SECTOR, FINISHED, NON_SCRAPED, NON_TRIED,  # noqa: E40
 MIN_BYTES_PER_CELL = 512
 
 
-def _is_dark() -> bool:
+def is_dark() -> bool:
     return Adw.StyleManager.get_default().get_dark()
 
 
@@ -33,7 +34,7 @@ def _rounded_rect(cr, x, y, w, h, r) -> None:
     cr.close_path()
 
 
-def _fg(widget: Gtk.Widget) -> tuple[float, float, float]:
+def fg_color(widget: Gtk.Widget) -> tuple[float, float, float]:
     c = widget.get_color()
     return (c.red, c.green, c.blue)
 
@@ -85,13 +86,23 @@ class Swatch(Gtk.DrawingArea):
                          valign=Gtk.Align.CENTER)
         self.status = status
         self.set_draw_func(self._draw)
+        # follow light/dark changes; weak reference so the style manager
+        # does not keep removed swatches alive
+        ref = weakref.ref(self)
+        Adw.StyleManager.get_default().connect(
+            "notify::dark", lambda *_: (w := ref()) and w.queue_draw())
+
+    def set_status(self, status: str) -> None:
+        if status != self.status:
+            self.status = status
+            self.queue_draw()
 
     def _draw(self, _area, cr, w, h) -> None:
-        cr.set_source_rgb(*status_color(self.status, _is_dark()))
+        cr.set_source_rgb(*status_color(self.status, is_dark()))
         _rounded_rect(cr, 0.5, 0.5, w - 1, h - 1, 3)
         cr.fill_preserve()
         # thin outline so that colors close to the background stay visible
-        cr.set_source_rgba(*_fg(self), 0.25)
+        cr.set_source_rgba(*fg_color(self), 0.25)
         cr.set_line_width(1)
         cr.stroke()
 
@@ -114,13 +125,13 @@ class SegmentBar(Gtk.DrawingArea):
     def _draw(self, _area, cr, w, h) -> None:
         _rounded_rect(cr, 0, 0, w, h, h / 2)
         cr.clip()
-        fg = _fg(self)
+        fg = fg_color(self)
         cr.set_source_rgba(*fg, 0.1)
         cr.paint()
         m = self.mapfile
         if not m or not m.size:
             return
-        dark = _is_dark()
+        dark = is_dark()
         # every present status gets at least 3 px so tiny bad areas show up
         widths = {s: (m.totals[s] / m.size * w) for s in self.ORDER}
         for s in self.ORDER:
@@ -191,12 +202,12 @@ class OverviewBar(Gtk.DrawingArea):
         key = (id(m), w)
         if not self._cache or self._cache[0] != key:
             self._cache = (key, m.cell_masks(m.start, m.end, w))
-        dark = _is_dark()
+        dark = is_dark()
         paint_cells(cr, self._cache[1], w, 1, 0, 0, 1, h, 0, dark)
         # current position
         if m.start <= m.current_pos < m.end:
             px = (m.current_pos - m.start) / m.size * w
-            cr.set_source_rgb(*_fg(self))
+            cr.set_source_rgb(*fg_color(self))
             cr.rectangle(px - 1, 0, 2, h)
             cr.fill()
         # visible range: dim the rest
@@ -212,7 +223,7 @@ class OverviewBar(Gtk.DrawingArea):
             cr.rectangle(0, 0, x0, h)
             cr.rectangle(x1, 0, w - x1, h)
             cr.fill()
-            cr.set_source_rgb(*_fg(self))
+            cr.set_source_rgb(*fg_color(self))
             cr.set_line_width(2)
             cr.rectangle(x0 + 1, 1, x1 - x0 - 2, h - 2)
             cr.stroke()
@@ -313,6 +324,17 @@ class BlockGrid(Gtk.DrawingArea):
         frac = (anchor - start) / span if span else 0.5
         new_start = int(anchor - frac * new_span)
         self._set_view(new_start, new_start + new_span)
+
+    def show_range(self, start: int, end: int) -> None:
+        """Zoom so that [start, end) is clearly visible, and select it."""
+        if not self.mapfile:
+            return
+        span = max((end - start) * 12, 1)
+        first = (start + end) // 2 - span // 2
+        self._set_view(first, first + span)
+        self._selected = (start, end)
+        self.queue_draw()
+        self.emit("cell-selected", start, end)
 
     def center_on(self, pos: int) -> None:
         start, end = self.view
@@ -460,7 +482,7 @@ class BlockGrid(Gtk.DrawingArea):
             self._cache = (key, m.cell_masks(start, end, n))
         masks = self._cache[1]
         cs = self.cell_size
-        paint_cells(cr, masks, cols, rows, x0, y0, cs, cs, self.gap, _is_dark())
+        paint_cells(cr, masks, cols, rows, x0, y0, cs, cs, self.gap, is_dark())
         if not decorations:
             return
 
@@ -473,7 +495,7 @@ class BlockGrid(Gtk.DrawingArea):
                          cs + 2 * o, cs + 2 * o)
             cr.stroke()
 
-        fg = _fg(self)
+        fg = fg_color(self)
         span = end - start
         if self._selected:
             a, b = self._selected

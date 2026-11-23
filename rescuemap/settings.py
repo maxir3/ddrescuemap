@@ -18,6 +18,7 @@ def _config_path() -> str:
 class Settings:
     binary_units: bool = False
     cell_size: str = "medium"
+    show_sidebar: bool = False
     width: int = 1100
     height: int = 780
 

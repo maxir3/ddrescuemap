@@ -34,12 +34,18 @@ class WindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        os.environ["XDG_CONFIG_HOME"] = cls.tmp.name  # don't touch settings
+        # don't touch the user's settings and history
+        os.environ["XDG_CONFIG_HOME"] = cls.tmp.name
+        os.environ["XDG_CACHE_HOME"] = cls.tmp.name
         import gi
         gi.require_version("Adw", "1")
         from gi.repository import Adw, Gio, GLib
+        from rescuemap import window
         from rescuemap.settings import Settings
         from rescuemap.window import MainWindow
+        # independent of ddrescue processes running on this machine
+        cls._find = window.procscan.find_rescues
+        window.procscan.find_rescues = lambda *a: []
         cls.GLib = GLib
         cls.app = Adw.Application(application_id="io.github.maxir3.RescuemapTest",
                                   flags=Gio.ApplicationFlags.NON_UNIQUE)
@@ -49,6 +55,8 @@ class WindowTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        from rescuemap import window
+        window.procscan.find_rescues = cls._find
         cls.win.close()
         cls.tmp.cleanup()
 
@@ -90,6 +98,22 @@ class WindowTest(unittest.TestCase):
         self.win.close_mapfile()
         self.iterate()
         self.assertEqual(self.win.stack.get_visible_child_name(), "empty")
+
+    def test_problem_areas(self):
+        path = os.path.join(self.tmp.name, "areas.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.open_and_wait(path))
+        areas = self.win.sidebar.areas
+        self.assertEqual(areas.model.get_n_items(), 1)
+        block = areas.model.get_item(0).block
+        self.assertEqual((block.pos, block.status), (0x20000000, "-"))
+        areas.listview.emit("activate", 0)
+        self.iterate()
+        self.assertTrue(self.win.grid.zoomed)
+        v0, v1 = self.win.grid.view
+        self.assertTrue(v0 <= block.pos < block.pos + block.size <= v1)
+        self.assertIn("Bad sectors 100.00 %", self.win.mapview.inspector.get_text())
 
     def test_render_offscreen(self):
         import cairo

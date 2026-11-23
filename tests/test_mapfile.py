@@ -147,5 +147,14 @@ class DomainTest(unittest.TestCase):
         self.assertEqual(r.rescued_fraction, 0.5)
 
 
+class AreasTest(unittest.TestCase):
+    def test_areas_merge_adjacent_blocks(self):
+        m = mf.parse("0x0 ? 1\n0 10 -\n10 10 -\n20 10 +\n30 5 /\n35 5 -\n")
+        self.assertEqual(m.areas("-"), [mf.Block(0, 20, "-"), mf.Block(35, 5, "-")])
+        self.assertEqual(m.areas("-/"), [mf.Block(0, 20, "-"), mf.Block(30, 5, "/"),
+                                         mf.Block(35, 5, "-")])
+        self.assertEqual(len(m.areas("-")), m.bad_areas)
+
+
 if __name__ == "__main__":
     unittest.main()

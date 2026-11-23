@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
 from . import procscan  # noqa: E402
@@ -18,6 +18,7 @@ from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: 
 from .mapview import MapView  # noqa: E402
 from .processes import ProcessList  # noqa: E402
 from .settings import CELL_SIZES, Settings  # noqa: E402
+from .sidebar import Sidebar  # noqa: E402
 from .summary import SummaryView  # noqa: E402
 from .units import RateTracker, parse_position  # noqa: E402
 
@@ -85,6 +86,8 @@ class MainWindow(Adw.ApplicationWindow):
         add("zoom-reset", lambda: self.grid.reset_zoom(), ["<Control>0"])
         add("goto-position", self._goto_position, ["<Control>g"])
         add("close-mapfile", self.close_mapfile, ["<Control>w"])
+        add("toggle-sidebar", lambda: self.split.set_show_sidebar(
+            not self.split.get_show_sidebar()), ["F9"])
 
         units = Gio.SimpleAction.new_stateful(
             "binary-units", None, GLib.Variant("b", self.settings.binary_units))
@@ -103,6 +106,7 @@ class MainWindow(Adw.ApplicationWindow):
         section.append("Reload", "win.reload")
         section.append("Go to Position…", "win.goto-position")
         section.append("Close Mapfile", "win.close-mapfile")
+        section.append("Problem Areas", "win.toggle-sidebar")
         menu.append_section(None, section)
         section = Gio.Menu()
         section.append("Binary Units (MiB, GiB)", "win.binary-units")
@@ -147,6 +151,10 @@ class MainWindow(Adw.ApplicationWindow):
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic",
                                        menu_model=self._build_menu(),
                                        primary=True, tooltip_text="Main Menu"))
+        self.sidebar_button = Gtk.ToggleButton(
+            icon_name="sidebar-show-right-symbolic",
+            tooltip_text="Problem Areas (F9)", sensitive=False)
+        header.pack_end(self.sidebar_button)
         self.pill = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
         self.pill.add_css_class("pill-label")
         header.pack_end(self.pill)
@@ -196,7 +204,23 @@ class MainWindow(Adw.ApplicationWindow):
         page.append(self.summary)
         self.mapview = MapView()
         page.append(self.mapview)
-        return page
+
+        self.sidebar = Sidebar(self._show_area)
+        self.split = Adw.OverlaySplitView(
+            content=page, sidebar=self.sidebar,
+            sidebar_position=Gtk.PackType.END, min_sidebar_width=280,
+            max_sidebar_width=360, show_sidebar=self.settings.show_sidebar)
+        self.split.bind_property(
+            "show-sidebar", self.sidebar_button, "active",
+            GObject.BindingFlags.BIDIRECTIONAL
+            | GObject.BindingFlags.SYNC_CREATE)
+        self.split.connect("notify::show-sidebar", self._on_sidebar_toggled)
+        # narrow windows: the sidebar overlays the map instead
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(
+            "max-width: 860sp"))
+        bp.add_setter(self.split, "collapsed", True)
+        self.add_breakpoint(bp)
+        return self.split
 
     # ------------------------------------------------------------ loading
 
@@ -228,6 +252,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._file_sig = None
         self.mapview.set_mapfile(None, new_file=True)
         self.summary.clear()
+        self.sidebar.update(None, self.settings.binary_units)
+        self.sidebar_button.set_sensitive(False)
         self.banner.set_revealed(False)
         self.pill.set_visible(False)
         self.window_title.set_subtitle("")
@@ -296,6 +322,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._load_error = None
         self.rate.add(mapfile.totals[mf.FINISHED], mapfile.current_timestamp)
         self.mapview.set_mapfile(mapfile, new_file)
+        self.sidebar.update(mapfile, self.settings.binary_units)
+        self.sidebar_button.set_sensitive(True)
         self._update_texts()
         self._update_banner()
 
@@ -392,15 +420,27 @@ class MainWindow(Adw.ApplicationWindow):
             self._update_rate()
         return GLib.SOURCE_CONTINUE
 
+    def _show_area(self, block: mf.Block) -> None:
+        self.grid.show_range(block.pos, block.pos + block.size)
+        if self.split.get_collapsed():
+            self.split.set_show_sidebar(False)  # don't cover the map
+
+    def _on_sidebar_toggled(self, *_a) -> None:
+        if not self.split.get_collapsed():
+            self.settings.show_sidebar = self.split.get_show_sidebar()
+            self.settings.save()
+
     def _on_theme(self, *_a) -> None:
         self.summary.redraw()
         self.mapview.redraw()
+        self.sidebar.redraw()
 
     def _on_units(self, action, value) -> None:
         action.set_state(value)
         self.settings.binary_units = value.get_boolean()
         self.settings.save()
         self.mapview.set_binary(self.settings.binary_units)
+        self.sidebar.update(self.mapfile, self.settings.binary_units)
         self._update_texts()
 
     def _on_cell_size(self, action, value) -> None:

@@ -200,6 +200,23 @@ class Mapfile:
                 result[b.status] += overlap
         return result
 
+    def areas(self, statuses: str) -> list[Block]:
+        """Contiguous areas with one of the given statuses, in order.
+
+        Adjacent blocks with the same status are merged into one area.
+        """
+        result: list[Block] = []
+        for b in self.blocks:
+            if b.status not in statuses:
+                continue
+            if result and result[-1].status == b.status \
+                    and result[-1].pos + result[-1].size == b.pos:
+                last = result[-1]
+                result[-1] = Block(last.pos, last.size + b.size, b.status)
+            else:
+                result.append(b)
+        return result
+
     def cell_masks(self, start: int, end: int, ncells: int) -> bytearray:
         """Status presence bit masks for ``ncells`` equal cells in [start, end).
 
