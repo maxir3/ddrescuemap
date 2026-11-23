@@ -43,6 +43,7 @@ class Application(Adw.Application):
         self.settings = Settings.load()
         self.connect("activate", self._on_activate)
         self.connect("startup", self._on_startup)
+        self.connect("shutdown", self._on_shutdown)
 
     def _on_startup(self, _app) -> None:
         display = Gdk.Display.get_default()
@@ -65,6 +66,12 @@ class Application(Adw.Application):
             self.add_action(action)
             if accels:
                 self.set_accels_for_action(f"app.{name}", accels)
+
+    def _on_shutdown(self, _app) -> None:
+        # app.quit() (Ctrl+Q, SIGTERM) does not close the windows first
+        for win in self.get_windows():
+            if isinstance(win, MainWindow):
+                win.save_state()
 
     def _on_activate(self, _app) -> None:
         win = MainWindow(self, self.settings)

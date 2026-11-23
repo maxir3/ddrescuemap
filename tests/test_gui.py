@@ -99,7 +99,7 @@ class WindowTest(unittest.TestCase):
         self.iterate()
         self.assertEqual(self.win.stack.get_visible_child_name(), "empty")
 
-    def test_problem_areas(self):
+    def test_problem_areas_and_history(self):
         path = os.path.join(self.tmp.name, "areas.map")
         with open(path, "w") as f:
             f.write(MAPFILE)
@@ -114,6 +114,11 @@ class WindowTest(unittest.TestCase):
         v0, v1 = self.win.grid.view
         self.assertTrue(v0 <= block.pos < block.pos + block.size <= v1)
         self.assertIn("Bad sectors 100.00 %", self.win.mapview.inspector.get_text())
+        # the history got its first sample and was saved on close
+        self.assertEqual(len(self.win.history.samples), 1)
+        self.win.close_mapfile()
+        from rescuemap.history import History, cache_path
+        self.assertEqual(len(History.load(cache_path(path)).samples), 1)
 
     def test_render_offscreen(self):
         import cairo

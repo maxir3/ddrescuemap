@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
 from . import procscan  # noqa: E402
+from .history import History, cache_path  # noqa: E402
 from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: E402
 from .mapview import MapView  # noqa: E402
 from .processes import ProcessList  # noqa: E402
@@ -24,6 +25,7 @@ from .units import RateTracker, parse_position  # noqa: E402
 
 POLL_INTERVAL_MS = 1000     # check the open mapfile for changes
 SCAN_INTERVAL_S = 3         # look for ddrescue processes
+HISTORY_SAVE_S = 60         # write the history to disk at most this often
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -42,6 +44,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._load_error: str | None = None
         self.processes: list[procscan.RescueProcess] = []
         self.rate = RateTracker()
+        self.history = History()
+        self._history_saved = 0.0
         self._last_scan = 0.0
         # every open/close starts a new generation; results of older
         # loads are ignored
@@ -106,7 +110,7 @@ class MainWindow(Adw.ApplicationWindow):
         section.append("Reload", "win.reload")
         section.append("Go to Position…", "win.goto-position")
         section.append("Close Mapfile", "win.close-mapfile")
-        section.append("Problem Areas", "win.toggle-sidebar")
+        section.append("Problem Areas and History", "win.toggle-sidebar")
         menu.append_section(None, section)
         section = Gio.Menu()
         section.append("Binary Units (MiB, GiB)", "win.binary-units")
@@ -153,7 +157,7 @@ class MainWindow(Adw.ApplicationWindow):
                                        primary=True, tooltip_text="Main Menu"))
         self.sidebar_button = Gtk.ToggleButton(
             icon_name="sidebar-show-right-symbolic",
-            tooltip_text="Problem Areas (F9)", sensitive=False)
+            tooltip_text="Problem Areas and History (F9)", sensitive=False)
         header.pack_end(self.sidebar_button)
         self.pill = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
         self.pill.add_css_class("pill-label")
@@ -244,6 +248,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.loader.load(path, domain_path, self._generation)
 
     def close_mapfile(self) -> None:
+        self._save_history()
+        self.history = History()
         self._generation += 1
         self._opening = None
         self.path = self.domain_path = None
@@ -252,7 +258,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._file_sig = None
         self.mapview.set_mapfile(None, new_file=True)
         self.summary.clear()
-        self.sidebar.update(None, self.settings.binary_units)
+        self.sidebar.update(None, self.history, self.settings.binary_units)
         self.sidebar_button.set_sensitive(False)
         self.banner.set_revealed(False)
         self.pill.set_visible(False)
@@ -295,10 +301,12 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             if result.warning:
                 self.toast(result.warning)
+            self._save_history()
             self.path, self.domain_path = path, domain_path
             self.process = process
             self.process_ended = False
             self.rate.reset()
+            self.history = History.load(cache_path(path))
             self._set_mapfile(result.mapfile, result.sig, new_file=True)
             self.stack.set_visible_child_name("main")
         elif result.path == self.path:
@@ -320,9 +328,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.mapfile = mapfile
         self._file_sig = sig
         self._load_error = None
-        self.rate.add(mapfile.totals[mf.FINISHED], mapfile.current_timestamp)
+        ts = mapfile.current_timestamp
+        self.rate.add(mapfile.totals[mf.FINISHED], ts)
+        if ts is not None and self.history.add(
+                ts, mapfile.totals[mf.FINISHED],
+                mapfile.totals[mf.BAD_SECTOR], mapfile.domain_size):
+            if time.monotonic() - self._history_saved > HISTORY_SAVE_S:
+                self._save_history()
         self.mapview.set_mapfile(mapfile, new_file)
-        self.sidebar.update(mapfile, self.settings.binary_units)
+        self.sidebar.update(mapfile, self.history, self.settings.binary_units)
         self.sidebar_button.set_sensitive(True)
         self._update_texts()
         self._update_banner()
@@ -420,6 +434,11 @@ class MainWindow(Adw.ApplicationWindow):
             self._update_rate()
         return GLib.SOURCE_CONTINUE
 
+    def _save_history(self) -> None:
+        if self.path and self.history.samples:
+            self.history.save(cache_path(self.path))
+            self._history_saved = time.monotonic()
+
     def _show_area(self, block: mf.Block) -> None:
         self.grid.show_range(block.pos, block.pos + block.size)
         if self.split.get_collapsed():
@@ -440,7 +459,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings.binary_units = value.get_boolean()
         self.settings.save()
         self.mapview.set_binary(self.settings.binary_units)
-        self.sidebar.update(self.mapfile, self.settings.binary_units)
+        self.sidebar.update(self.mapfile, self.history,
+                            self.settings.binary_units)
         self._update_texts()
 
     def _on_cell_size(self, action, value) -> None:
@@ -456,12 +476,17 @@ class MainWindow(Adw.ApplicationWindow):
         self.open_mapfile(path)
         return True
 
-    def _on_close(self, *_a) -> bool:
-        GLib.source_remove(self._timer)
+    def save_state(self) -> None:
+        """Save history and window size; called on close and on quit."""
+        self._save_history()
         w, h = self.get_default_size()
         if not self.is_maximized() and w > 0 and h > 0:
             self.settings.width, self.settings.height = w, h
             self.settings.save()
+
+    def _on_close(self, *_a) -> bool:
+        GLib.source_remove(self._timer)
+        self.save_state()
         return False
 
     # ------------------------------------------------------------- dialogs

@@ -1,18 +1,22 @@
-"""Sidebar with the list of problem areas."""
+"""Sidebar with the list of problem areas and the progress history."""
 
 from __future__ import annotations
 
+import time
 from typing import Callable
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GObject, Gtk, PangoCairo  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
-from .units import format_offset, format_size  # noqa: E402
-from .widgets import Swatch  # noqa: E402
+from .history import History  # noqa: E402
+from .units import (format_offset, format_percent, format_rate,  # noqa: E402
+                    format_size)
+from .colors import status_color  # noqa: E402
+from .widgets import Swatch, fg_color, is_dark  # noqa: E402
 
 PROBLEM_STATUSES = (mf.BAD_SECTOR, mf.NON_SCRAPED, mf.NON_TRIMMED)
 
@@ -164,14 +168,132 @@ class AreasPanel(Gtk.Box):
         self.stack.set_visible_child_name("list" if n else "empty")
 
 
+# -------------------------------------------------------------- history
+
+
+class HistoryChart(Gtk.DrawingArea):
+    """Rescued share (line) and read rate (bars) over time."""
+
+    def __init__(self) -> None:
+        super().__init__(content_height=320, vexpand=True)
+        self.history = History()
+        self.binary = False
+        self.set_draw_func(self._draw)
+
+    def set_history(self, history: History, binary: bool) -> None:
+        self.history = history
+        self.binary = binary
+        self.queue_draw()
+
+    def _text(self, cr, x, y, text, align=0.0, alpha=0.7) -> None:
+        layout = self.create_pango_layout(text)
+        w, _h = layout.get_pixel_size()
+        cr.set_source_rgba(*fg_color(self), alpha)
+        cr.move_to(x - align * w, y)
+        PangoCairo.show_layout(cr, layout)
+
+    def _draw(self, _area, cr, w, h) -> None:
+        samples = self.history.samples
+        if len(samples) < 2:
+            self._text(cr, w / 2, h / 2 - 20, "Collecting data…", 0.5)
+            self._text(cr, w / 2, h / 2, "Every mapfile save adds a point.",
+                       0.5, 0.5)
+            return
+        t0, t1 = samples[0].time, samples[-1].time
+        span_t = max(t1 - t0, 1)
+        dark = is_dark()
+        label_h = 18
+        plot_h = (h - 3 * label_h - 12) / 2
+
+        def x_of(t: float) -> float:
+            return (t - t0) / span_t * w
+
+        # rescued share
+        fr = [s.rescued / s.size if s.size else 0 for s in samples]
+        lo, hi = min(fr), max(fr)
+        if hi - lo < 0.001:
+            lo, hi = max(0.0, lo - 0.0005), min(1.0, hi + 0.0005)
+        top = label_h
+        self._text(cr, 0, 0, f"Rescued  {format_percent(fr[-1])}")
+        cr.set_source_rgba(*fg_color(self), 0.08)
+        cr.rectangle(0, top, w, plot_h)
+        cr.fill()
+        cr.set_source_rgb(*status_color(mf.FINISHED, dark))
+        cr.set_line_width(2)
+        for i, (s, f) in enumerate(zip(samples, fr)):
+            y = top + plot_h - (f - lo) / (hi - lo) * plot_h
+            (cr.move_to if i == 0 else cr.line_to)(x_of(s.time), y)
+        cr.stroke()
+        self._text(cr, w - 2, top + 2, format_percent(hi), 1.0, 0.5)
+        self._text(cr, w - 2, top + plot_h - label_h, format_percent(lo), 1.0, 0.5)
+
+        # read rate
+        rates = self.history.rates()
+        top2 = top + plot_h + label_h + 6
+        avg = self.history.average_rate() or 0.0
+        self._text(cr, 0, top2 - label_h,
+                   f"Read rate  ⌀ {format_rate(avg, self.binary)}")
+        cr.set_source_rgba(*fg_color(self), 0.08)
+        cr.rectangle(0, top2, w, plot_h)
+        cr.fill()
+        peak = max((r for _t, r in rates), default=0.0)
+        if peak > 0:
+            cr.set_source_rgba(*status_color(mf.NON_SCRAPED, dark), 0.85)
+            prev_t = t0
+            for t, r in rates:
+                x0, x1 = x_of(prev_t), x_of(t)
+                bh = max(r, 0) / peak * plot_h
+                cr.rectangle(x0, top2 + plot_h - bh, max(x1 - x0 - 1, 1), bh)
+                prev_t = t
+            cr.fill()
+            self._text(cr, w - 2, top2 + 2, format_rate(peak, self.binary),
+                       1.0, 0.5)
+
+        # time axis
+        fmt = "%H:%M" if span_t < 86400 else "%d.%m. %H:%M"
+        y = top2 + plot_h + 4
+        self._text(cr, 0, y, time.strftime(fmt, time.localtime(t0)), 0.0, 0.5)
+        self._text(cr, w, y, time.strftime(fmt, time.localtime(t1)), 1.0, 0.5)
+
+
+class HistoryPanel(Gtk.Box):
+    def __init__(self) -> None:
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                         margin_start=12, margin_end=12, margin_top=10,
+                         margin_bottom=12)
+        self.chart = HistoryChart()
+        self.append(self.chart)
+        self.info = Gtk.Label(xalign=0, wrap=True)
+        self.info.add_css_class("caption")
+        self.info.add_css_class("dim-label")
+        self.append(self.info)
+
+    def update(self, history: History, binary: bool) -> None:
+        self.chart.set_history(history, binary)
+        s = history.samples
+        if len(s) >= 2:
+            gained = s[-1].rescued - s[0].rescued
+            started = time.strftime("%Y-%m-%d %H:%M", time.localtime(s[0].time))
+            self.info.set_label(
+                f"{format_size(gained, binary)} rescued since {started} "
+                f"({len(s)} mapfile saves). The history is kept per mapfile "
+                "across restarts of Rescuemap.")
+        else:
+            self.info.set_label("The history is kept per mapfile across "
+                                "restarts of Rescuemap.")
+
+
 class Sidebar(Gtk.Box):
     def __init__(self, on_area: Callable[[mf.Block], None]) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.add_css_class("sidebar-pane")
         self.stack = Adw.ViewStack(vexpand=True)
         self.areas = AreasPanel(on_area)
+        self.history_panel = HistoryPanel()
         self.stack.add_titled_with_icon(self.areas, "areas", "Problem Areas",
                                         "dialog-warning-symbolic")
+        self.stack.add_titled_with_icon(self.history_panel, "history",
+                                        "History", "document-open-recent-symbolic")
         if hasattr(Adw, "InlineViewSwitcher"):  # libadwaita >= 1.7
             switcher = Adw.InlineViewSwitcher(stack=self.stack)
         else:
@@ -183,8 +305,11 @@ class Sidebar(Gtk.Box):
         self.append(switcher)
         self.append(self.stack)
 
-    def update(self, m: mf.Mapfile | None, binary: bool) -> None:
+    def update(self, m: mf.Mapfile | None, history: History,
+               binary: bool) -> None:
         self.areas.update(m, binary)
+        self.history_panel.update(history, binary)
 
     def redraw(self) -> None:
+        self.history_panel.chart.queue_draw()
         self.areas.listview.queue_draw()
