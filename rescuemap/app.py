@@ -70,9 +70,7 @@ class Application(Adw.Application):
         win = MainWindow(self, self.settings)
         win.present()
         if self.args.mapfile:
-            if not win.open_mapfile(self.args.mapfile,
-                                    domain_path=self.args.domain):
-                win.close_mapfile()
+            win.open_mapfile(self.args.mapfile, domain_path=self.args.domain)
         else:
             win._scan(force=True)
 

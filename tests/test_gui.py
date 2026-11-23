@@ -57,11 +57,23 @@ class WindowTest(unittest.TestCase):
         for _ in range(rounds):
             ctx.iteration(False)
 
+    def open_and_wait(self, path, timeout=5.0):
+        """Open a mapfile and run the main loop until loading is done."""
+        import time
+        self.win.open_mapfile(path)
+        ctx = self.GLib.MainContext.default()
+        deadline = time.monotonic() + timeout
+        while self.win._opening and time.monotonic() < deadline:
+            ctx.iteration(False)
+            time.sleep(0.005)
+        self.iterate()
+        return self.win.path == os.path.abspath(path)
+
     def test_open_zoom_and_close(self):
         path = os.path.join(self.tmp.name, "test.map")
         with open(path, "w") as f:
             f.write(MAPFILE)
-        self.assertTrue(self.win.open_mapfile(path))
+        self.assertTrue(self.open_and_wait(path))
         self.iterate()
         self.assertEqual(self.win.stack.get_visible_child_name(), "main")
         self.assertEqual(self.win.summary.percent_label.get_label(),
@@ -84,7 +96,7 @@ class WindowTest(unittest.TestCase):
         path = os.path.join(self.tmp.name, "render.map")
         with open(path, "w") as f:
             f.write(MAPFILE)
-        self.assertTrue(self.win.open_mapfile(path))
+        self.assertTrue(self.open_and_wait(path))
         grid = self.win.grid
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 200, 100)
         grid.render(cairo.Context(surface), 200, 100, decorations=False)
@@ -107,7 +119,8 @@ class WindowTest(unittest.TestCase):
         path = os.path.join(self.tmp.name, "bad.map")
         with open(path, "w") as f:
             f.write("not a mapfile at all\n")
-        self.assertFalse(self.win.open_mapfile(path))
+        self.assertFalse(self.open_and_wait(path))
+        self.assertIsNone(self.win._opening)
 
 
 if __name__ == "__main__":

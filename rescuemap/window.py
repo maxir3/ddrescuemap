@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
 from . import procscan  # noqa: E402
+from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: E402
 from .mapview import MapView  # noqa: E402
 from .processes import ProcessList  # noqa: E402
 from .settings import CELL_SIZES, Settings  # noqa: E402
@@ -22,16 +23,6 @@ from .units import RateTracker, parse_position  # noqa: E402
 
 POLL_INTERVAL_MS = 1000     # check the open mapfile for changes
 SCAN_INTERVAL_S = 3         # look for ddrescue processes
-
-
-def _reason(e: Exception) -> str:
-    if isinstance(e, PermissionError):
-        return "permission denied"
-    if isinstance(e, FileNotFoundError):
-        return "file not found"
-    if isinstance(e, OSError):
-        return e.strerror or str(e)
-    return str(e)
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -51,6 +42,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.processes: list[procscan.RescueProcess] = []
         self.rate = RateTracker()
         self._last_scan = 0.0
+        # every open/close starts a new generation; results of older
+        # loads are ignored
+        self._generation = 0
+        self._opening: tuple[str, procscan.RescueProcess | None,
+                             str | None] | None = None
+        self.loader = Loader(self._on_loaded)
 
         self._build_actions()
         self._build_ui()
@@ -160,6 +157,8 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(self._build_empty_page(), "empty")
+        self.stack.add_named(Adw.StatusPage(title="Reading Mapfile…",
+                                            child=Adw.Spinner()), "loading")
         self.stack.add_named(self._build_main_page(), "main")
         view.set_content(self.stack)
 
@@ -203,29 +202,26 @@ class MainWindow(Adw.ApplicationWindow):
 
     def open_mapfile(self, path: str,
                      process: procscan.RescueProcess | None = None,
-                     domain_path: str | None = None) -> bool:
-        """Show a mapfile. Returns False if it could not be read."""
+                     domain_path: str | None = None) -> None:
+        """Start loading a mapfile; it is shown as soon as it has been read.
+
+        On failure a toast explains why and the current view stays.
+        """
         path = os.path.abspath(path)
         if process is None:
             self.processes = procscan.find_rescues()
             process = self._process_for(path)
         if domain_path is None and process is not None:
             domain_path = process.domain_mapfile
-        try:
-            mapfile, sig = self._read(path, domain_path)
-        except (OSError, mf.MapfileError) as e:
-            self.toast(f"Cannot open {os.path.basename(path)}: {_reason(e)}")
-            return False
-        self.path = path
-        self.domain_path = domain_path
-        self.process = process
-        self.process_ended = False
-        self.rate.reset()
-        self._set_mapfile(mapfile, sig, new_file=True)
-        self.stack.set_visible_child_name("main")
-        return True
+        self._generation += 1
+        self._opening = (path, process, domain_path)
+        if self.mapfile is None:
+            self.stack.set_visible_child_name("loading")
+        self.loader.load(path, domain_path, self._generation)
 
     def close_mapfile(self) -> None:
+        self._generation += 1
+        self._opening = None
         self.path = self.domain_path = None
         self.process = None
         self.mapfile = None
@@ -244,40 +240,49 @@ class MainWindow(Adw.ApplicationWindow):
             self._file_sig = None
             self._check_file()
 
-    def _read(self, path: str, domain_path: str | None):
-        st = os.stat(path)
-        sig = (st.st_mtime_ns, st.st_size)
-        mapfile = mf.load(path)
-        if not mapfile.blocks:
-            raise mf.MapfileError("the mapfile contains no blocks")
-        if domain_path:
-            try:
-                mapfile = mf.restrict_to_domain(mapfile, mf.load(domain_path))
-            except (OSError, mf.MapfileError) as e:
-                self.toast(f"Domain mapfile ignored: {_reason(e)}")
-        return mapfile, sig
-
     def _check_file(self) -> None:
-        """Reload the mapfile if it changed on disk."""
-        if not self.path:
+        """Reload the mapfile in the background if it changed on disk."""
+        if not self.path or self.loader.busy:
             return
         try:
-            st = os.stat(self.path)
+            sig = file_signature(self.path)
         except OSError as e:
-            self._show_load_error(_reason(e))
+            self._show_load_error(describe_error(e))
             return
-        sig = (st.st_mtime_ns, st.st_size)
-        if sig == self._file_sig:
-            return
-        try:
-            mapfile, sig = self._read(self.path, self.domain_path)
-        except mf.IncompleteMapfileError:
-            return  # ddrescue is writing it right now; retry on next tick
-        except (OSError, mf.MapfileError) as e:
-            self._show_load_error(_reason(e))
-            self._file_sig = sig
-            return
-        self._set_mapfile(mapfile, sig)
+        if sig != self._file_sig:
+            self.loader.load(self.path, self.domain_path, self._generation)
+
+    def _on_loaded(self, result: LoadResult, generation: int) -> None:
+        if generation != self._generation:
+            return  # another file was opened or closed meanwhile
+        if self._opening:
+            path, process, domain_path = self._opening
+            if result.path != path:
+                return  # a reload of the previous file that was still running
+            self._opening = None
+            if result.mapfile is None:
+                self.toast(f"Cannot open {os.path.basename(path)}: "
+                           f"{describe_error(result.error)}")
+                if self.mapfile is None:
+                    self.stack.set_visible_child_name("empty")
+                    self._scan(force=True)
+                return
+            if result.warning:
+                self.toast(result.warning)
+            self.path, self.domain_path = path, domain_path
+            self.process = process
+            self.process_ended = False
+            self.rate.reset()
+            self._set_mapfile(result.mapfile, result.sig, new_file=True)
+            self.stack.set_visible_child_name("main")
+        elif result.path == self.path:
+            if result.incomplete:
+                return  # ddrescue is writing it right now; retry on next tick
+            if result.mapfile is None:
+                self._show_load_error(describe_error(result.error))
+                self._file_sig = result.sig
+                return
+            self._set_mapfile(result.mapfile, result.sig)
 
     def _show_load_error(self, reason: str) -> None:
         if reason != self._load_error:
@@ -332,7 +337,7 @@ class MainWindow(Adw.ApplicationWindow):
                     self.process_ended = False
                     self._update_texts()
                     self._update_banner()
-        else:
+        elif not self._opening:
             usable = [p for p in self.processes if p.problem is None]
             if len(usable) == 1:
                 self.open_mapfile(usable[0].mapfile, usable[0])
@@ -406,7 +411,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_drop(self, _target, value, _x, _y) -> bool:
         path = value.get_path() if value else None
-        return bool(path) and self.open_mapfile(path)
+        if not path:
+            return False
+        self.open_mapfile(path)
+        return True
 
     def _on_close(self, *_a) -> bool:
         GLib.source_remove(self._timer)

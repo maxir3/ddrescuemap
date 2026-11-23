@@ -20,4 +20,4 @@ for _ in $(seq 50); do
 done
 [ -n "$wd" ] || { echo "headless sway did not start"; exit 1; }
 WAYLAND_DISPLAY=$wd XDG_RUNTIME_DIR="$rt" GDK_BACKEND=wayland RESCUEMAP_GUI_TESTS=1 \
-    python3 -W ignore::DeprecationWarning -m unittest -v tests.test_gui
+    python3 -W ignore::DeprecationWarning -m unittest -v ${GUI_TEST_ARGS:-tests.test_gui}
