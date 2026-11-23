@@ -18,7 +18,7 @@ sha256sums=()
 _tree() { realpath "$startdir/../.."; }
 
 check() {
-  make -C "$(_tree)" check
+  make -C "$(_tree)" test lint
 }
 
 package() {

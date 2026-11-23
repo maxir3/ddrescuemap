@@ -7,7 +7,7 @@ DATADIR = $(DESTDIR)$(PREFIX)/share
 LIBDIR = $(DATADIR)/rescuemap
 BINDIR = $(DESTDIR)$(PREFIX)/bin
 
-.PHONY: run test check install uninstall clean
+.PHONY: run test gui-test lint check install uninstall clean
 
 run:
 	$(PYTHON) -m rescuemap
@@ -15,9 +15,16 @@ run:
 test:
 	$(PYTHON) -m unittest discover -s tests -t .
 
-check: test
-	$(PYTHON) -m compileall -q rescuemap tests
+# opens windows in a headless sway session; skipped without sway
+gui-test:
+	tests/run-gui-tests.sh
+
+lint:
+	$(PYTHON) -m compileall -q rescuemap tests tools
+	$(PYTHON) tools/check_imports.py rescuemap/*.py tests/*.py tools/*.py
 	desktop-file-validate data/$(APP_ID).desktop
+
+check: test lint gui-test
 
 install:
 	install -d $(LIBDIR)/rescuemap
