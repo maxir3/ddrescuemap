@@ -1,7 +1,7 @@
 """Progress history of a rescue, kept across restarts of ddrescuemap.
 
 One sample is recorded each time ddrescue saves the mapfile, with the
-"Current time" from the mapfile header. Samples are stored per mapfile in
+time the mapfile was written. Samples are stored per mapfile in
 ``~/.cache/ddrescuemap/history``.
 """
 

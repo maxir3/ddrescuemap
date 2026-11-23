@@ -148,7 +148,7 @@ class SummaryView(Gtk.Box):
         else:
             self.rate_label.set_label("")
             self.eta_label.set_label("measuring rate…" if live else "")
-        ts = m.current_timestamp if m else None
+        ts = m.saved_timestamp if m else None
         if ts is not None:
             age = max(0.0, time.time() - ts)
             self.updated_label.set_label(

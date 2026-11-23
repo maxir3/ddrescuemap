@@ -366,7 +366,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.mapfile = mapfile
         self._file_sig = sig
         self._load_error = None
-        ts = mapfile.current_timestamp
+        ts = mapfile.saved_timestamp
         self.rate.add(mapfile.totals[mf.FINISHED], ts)
         if ts is not None and self.history.add(
                 ts, mapfile.totals[mf.FINISHED],

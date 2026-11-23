@@ -107,6 +107,7 @@ class Mapfile:
     start_time: str | None = None
     current_time: str | None = None
     path: str | None = None
+    mtime: float | None = None   # modification time if read from a file
     totals: dict[str, int] = field(init=False)
     bad_areas: int = field(init=False)
     _starts: list[int] = field(init=False, repr=False)
@@ -178,6 +179,17 @@ class Mapfile:
         except ValueError:
             return None
         return dt.timestamp()
+
+    @property
+    def saved_timestamp(self) -> float | None:
+        """When ddrescue saved this state, as Unix time.
+
+        The file's modification time if known: the "Current time" header is
+        local time without a time zone and jumps by an hour when daylight
+        saving time begins or ends, which would distort rates and history
+        during long rescues.
+        """
+        return self.mtime if self.mtime is not None else self.current_timestamp
 
     # -- queries ----------------------------------------------------------
 
@@ -373,7 +385,9 @@ def load(path: str | os.PathLike[str]) -> Mapfile:
             or (before.st_mtime_ns, before.st_size)
             != (after.st_mtime_ns, after.st_size)):
         raise IncompleteMapfileError("the file changed while it was read")
-    return parse(data.decode("ascii", errors="replace"), os.fspath(path))
+    m = parse(data.decode("ascii", errors="replace"), os.fspath(path))
+    m.mtime = after.st_mtime_ns / 1e9
+    return m
 
 
 def looks_truncated(old: Mapfile, new: Mapfile) -> bool:
@@ -417,6 +431,7 @@ def restrict_to_domain(mapfile: Mapfile, domain: Mapfile) -> Mapfile:
         start_time=mapfile.start_time,
         current_time=mapfile.current_time,
         path=mapfile.path,
+        mtime=mapfile.mtime,
     )
 
 

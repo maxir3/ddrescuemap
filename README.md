@@ -181,17 +181,18 @@ meantime (longest pause of the main loop about 30 ms).
 ### Rate and remaining time
 
 The rate is the increase of rescued bytes over the last five minutes,
-measured with the "Current time" that ddrescue writes into the mapfile
-header. The remaining time is only shown during the first phase
-("Copying non-tried blocks"). It covers the non-tried data at the current
-rate. Trimming, scraping and retrying depend on the number of errors and
-cannot be estimated meaningfully.
+measured with the modification time of the mapfile. (The "Current time"
+in the mapfile header is local time without a time zone and jumps when
+daylight saving time begins or ends.) The remaining time is only shown
+during the first phase ("Copying non-tried blocks"). It covers the
+non-tried data at the current rate. Trimming, scraping and retrying
+depend on the number of errors and cannot be estimated meaningfully.
 
 ### History and notifications
 
-Each time ddrescue saves the mapfile, the time from the mapfile header,
-the rescued bytes and the bad bytes are recorded. The history is stored
-in `~/.cache/ddrescuemap/history/` (one file per mapfile) and restarts when
+Each time ddrescue saves the mapfile, its modification time, the rescued
+bytes and the bad bytes are recorded. The history is stored in
+`~/.cache/ddrescuemap/history/` (one file per mapfile) and restarts when
 the mapfile belongs to a new rescue.
 
 "New read errors" means: more bytes are non-trimmed, non-scraped or bad

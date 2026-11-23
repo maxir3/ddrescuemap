@@ -61,8 +61,8 @@ class RateTracker:
     """Average rescue rate over a sliding time window.
 
     Fed with the number of rescued bytes each time the mapfile changes,
-    together with the time the mapfile was written (its "Current time"
-    header). ddrescue saves the mapfile only every few seconds to minutes,
+    together with the time the mapfile was written (its modification
+    time). ddrescue saves the mapfile only every few seconds to minutes,
     so the file's own timestamp is more accurate than the time of reading.
     """
 

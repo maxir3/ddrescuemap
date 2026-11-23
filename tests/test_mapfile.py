@@ -111,6 +111,21 @@ class ParseTest(unittest.TestCase):
             finally:
                 mf.os.fstat = real_fstat
 
+    def test_saved_timestamp_is_file_mtime(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.map")
+            with open(p, "w") as f:
+                f.write(REAL)
+            os.utime(p, ns=(1_800_000_000_500_000_000,) * 2)
+            m = mf.load(p)
+            self.assertEqual(m.saved_timestamp, 1_800_000_000.5)
+            dom = mf.restrict_to_domain(m, m)
+            self.assertEqual(dom.saved_timestamp, 1_800_000_000.5)
+        # parsed text: the header is all there is
+        m = mf.parse(REAL)
+        self.assertIsNone(m.mtime)
+        self.assertEqual(m.saved_timestamp, m.current_timestamp)
+
     def test_looks_truncated(self):
         full = mf.parse("0x0 ? 1\n0x0 0x100 +\n0x100 0x100 ?\n")
         cut = mf.parse("0x0 ? 1\n0x0 0x100 +\n")
