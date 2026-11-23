@@ -163,6 +163,40 @@ class WindowTest(unittest.TestCase):
         self.rewrite(path, None)
         self.assertEqual(self.win.mapfile.end, 0x20000000)
 
+    def test_stall_banner_and_notification(self):
+        import time
+        from ddrescuemap import procscan, window
+        path = os.path.join(self.tmp.name, "stall.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.open_and_wait(path))
+        sent = []
+        self.win.process = procscan.RescueProcess(
+            4711, 0, "/dev/sdx", "o.img", path, None, "/", "ddrescue …")
+        self.win.process_ended = False
+        self.win.mapfile.mtime = time.time() - 1000
+        orig = window.procscan.process_status
+        window.procscan.process_status = lambda pid: procscan.ProcessStatus("D", 0.0)
+        self.win.is_active = lambda: False
+        app = self.win.get_application()
+        app.send_notification = lambda nid, n: sent.append(nid)
+        try:
+            self.win._check_stall()
+            self.assertTrue(self.win.banner.get_revealed())
+            self.assertIn("waiting for the drive", self.win.banner.get_title())
+            self.assertEqual(sent, ["ddrescuemap-stalled"])
+            self.win._check_stall()
+            self.assertEqual(len(sent), 1)
+            self.win.mapfile.mtime = time.time()     # saved again
+            self.win._check_stall()
+            self.assertFalse(self.win.banner.get_revealed())
+        finally:
+            window.procscan.process_status = orig
+            del self.win.is_active
+            del app.send_notification
+            self.win.process = None
+            self.win.close_mapfile()
+
     def test_tick_survives_errors(self):
         import contextlib
         import io

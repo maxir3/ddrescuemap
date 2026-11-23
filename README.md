@@ -24,8 +24,8 @@ nothing beyond these system libraries.
 - **Live updates.** The mapfile is re-read whenever ddrescue saves it. A
   "Live" badge shows that the process is still running; when it exits, the
   final state stays on screen.
-- **Rate and remaining time**, calculated from the timestamps ddrescue
-  writes into the mapfile, so they do not depend on how often it saves.
+- **Rate and remaining time**, calculated from the times ddrescue saved
+  the mapfile, so they do not depend on how often ddrescuemap reads it.
 - **Block map** of the whole input. Each cell shows the mix of statuses it
   contains, with errors dominating: a single bad sector in a large cell is
   still shown in red.
@@ -42,6 +42,9 @@ nothing beyond these system libraries.
 - **Notifications** when the rescue finishes, when ddrescue stops early,
   when it enters the next phase and when new read errors appear (at most
   every five minutes). Useful for rescues that run for hours or days.
+- **Stall detection.** A warning when ddrescue has not saved the mapfile
+  for much longer than usual, e.g. because the drive stopped responding,
+  or when the process was stopped with Ctrl+Z.
 - **Export.** Save the map with a legend as a PNG image (`Ctrl+E`), or copy
   a plain text summary with all figures and the bad areas (`Ctrl+Shift+C`),
   for example for a forum post or a repair shop.
@@ -199,7 +202,15 @@ the mapfile belongs to a new rescue.
 than at the previous notification. Trimming and scraping only move bytes
 between these states or recover them, which is not reported. While the
 window is in front, an in-window message is shown instead of a desktop
-notification. Notifications can be switched off in the main menu.
+notification.
+
+ddrescue saves the mapfile at least every save interval (automatic: 30 s
+to 5 min, or `--mapfile-interval`). If it has not saved it for twice that
+long plus a minute, a banner and a notification say that ddrescue seems
+stuck. The process state from `/proc/<pid>/stat` tells why, if it can:
+"D" means that ddrescue waits for the drive in an uninterruptible read,
+usually because the drive stopped responding; "T" means that it was
+stopped with Ctrl+Z or SIGSTOP (this is shown at once). Notifications can be switched off in the main menu.
 
 ## Project layout
 

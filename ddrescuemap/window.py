@@ -61,6 +61,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._error_throttle = events.ErrorThrottle()
         self._finished_notified = False
         self._tick_error: str | None = None   # last error reported by _tick
+        self._stall = events.StallWatch()
+        self._stall_text: str | None = None
 
         self._build_actions()
         self._build_ui()
@@ -461,6 +463,9 @@ class MainWindow(Adw.ApplicationWindow):
                                   f"{escape(self._load_error)}. Showing the "
                                   "last state.")
             self.banner.set_revealed(True)
+        elif self._stall_text:
+            self.banner.set_title(escape(self._stall_text))
+            self.banner.set_revealed(True)
         elif self.process is not None and self.process_ended:
             self.banner.set_title(f"ddrescue (PID {self.process.pid}) has "
                                   "ended. Showing the final state.")
@@ -477,6 +482,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             self._check_file()
             self._scan()
+            self._check_stall()
             if self.mapfile:
                 self._update_rate()
         except Exception as e:  # noqa: BLE001
@@ -486,6 +492,25 @@ class MainWindow(Adw.ApplicationWindow):
                 self._tick_error = msg
                 self.toast(f"Internal error: {msg}")
         return GLib.SOURCE_CONTINUE
+
+    def _check_stall(self) -> None:
+        text = event = None
+        if self.live and self.mapfile:
+            status = procscan.process_status(self.process.pid)
+            if status is not None:
+                saved = self.mapfile.saved_timestamp or 0.0
+                # a freshly (re)started ddrescue has not saved the file yet
+                age = time.time() - max(saved, status.start_time)
+                text, event = self._stall.check(
+                    age, status.state, self.process.pid,
+                    self.process.mapfile_interval)
+        else:
+            self._stall.reset()
+        if event:
+            self._notify(event)
+        if text != self._stall_text:
+            self._stall_text = text
+            self._update_banner()
 
     # ------------------------------------------------------- notifications
 

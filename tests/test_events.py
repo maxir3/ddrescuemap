@@ -63,5 +63,37 @@ class ThrottleTest(unittest.TestCase):
         self.assertTrue(t.allow(301))
 
 
+
+class StallTest(unittest.TestCase):
+    def test_threshold(self):
+        self.assertEqual(events.stall_threshold(None), 660)   # auto: 5 min
+        self.assertEqual(events.stall_threshold(0), 120)
+        self.assertEqual(events.stall_threshold(120), 300)
+
+    def test_running_normally(self):
+        w = events.StallWatch()
+        self.assertEqual(w.check(100, "D", 7, None), (None, None))
+        self.assertEqual(w.check(600, "R", 7, None), (None, None))
+
+    def test_hung_drive_notifies_once_per_stall(self):
+        w = events.StallWatch()
+        text, ev = w.check(700, "D", 7, None)
+        self.assertIn("waiting for the drive", text)
+        self.assertEqual(ev.kind, "stalled")
+        self.assertTrue(ev.urgent)
+        text, ev = w.check(800, "D", 7, None)
+        self.assertIsNotNone(text)
+        self.assertIsNone(ev)
+        self.assertEqual(w.check(10, "R", 7, None), (None, None))  # saved again
+        self.assertIsNotNone(w.check(700, "S", 7, None)[1])
+
+    def test_stopped_process_is_shown_at_once(self):
+        w = events.StallWatch()
+        text, ev = w.check(5, "T", 7, None)
+        self.assertIn("kill -CONT 7", text)
+        self.assertIsNone(ev)               # notification only when stalled
+        self.assertIsNotNone(w.check(700, "T", 7, None)[1])
+
+
 if __name__ == "__main__":
     unittest.main()

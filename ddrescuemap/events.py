@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import mapfile as mf
-from .units import format_percent, format_size
+from .units import format_duration, format_percent, format_size
+
+# longest automatic save interval of ddrescue's --mapfile-interval
+AUTO_SAVE_INTERVAL = 300.0
 
 # statuses that mean "could not be read (yet)"
 PROBLEM = (mf.NON_TRIMMED, mf.NON_SCRAPED, mf.BAD_SECTOR)
@@ -13,7 +16,7 @@ PROBLEM = (mf.NON_TRIMMED, mf.NON_SCRAPED, mf.BAD_SECTOR)
 
 @dataclass(frozen=True)
 class Event:
-    kind: str        # "finished", "stopped", "phase" or "errors"
+    kind: str        # "finished", "stopped", "phase", "errors" or "stalled"
     title: str
     body: str
     urgent: bool = False
@@ -83,3 +86,50 @@ class ErrorThrottle:
 
     def reset(self) -> None:
         self._last = None
+
+
+def stall_threshold(save_interval: float | None) -> float:
+    """Seconds without a mapfile save after which ddrescue seems stuck."""
+    s = AUTO_SAVE_INTERVAL if save_interval is None else save_interval
+    return max(120.0, 2 * s + 60)
+
+
+class StallWatch:
+    """Notices a ddrescue that stopped saving its mapfile.
+
+    ddrescue saves the mapfile at least every save interval while it is
+    working. A drive that stops responding keeps ddrescue in an
+    uninterruptible read (state "D") for good; a process stopped with
+    Ctrl+Z or SIGSTOP is in state "T".
+    """
+
+    def __init__(self) -> None:
+        self.notified = False
+
+    def reset(self) -> None:
+        self.notified = False
+
+    def check(self, age: float, state: str | None, pid: int,
+              save_interval: float | None) -> tuple[str | None, Event | None]:
+        """Banner text (None: all fine) and a notification, at most one per
+        stall. ``age``: seconds since the mapfile was saved or ddrescue was
+        started, whichever is later."""
+        stalled = age > stall_threshold(save_interval)
+        if state != "T" and not stalled:
+            self.notified = False
+            return None, None
+        if state == "T":
+            text = (f"ddrescue (PID {pid}) is stopped (Ctrl+Z or SIGSTOP). "
+                    f"Continue it with fg in its terminal or kill -CONT {pid}.")
+        elif state == "D":
+            text = (f"No mapfile save for {format_duration(age)}. ddrescue is "
+                    "waiting for the drive (uninterruptible I/O); the drive "
+                    "may have stopped responding.")
+        else:
+            text = (f"No mapfile save for {format_duration(age)}, although "
+                    f"ddrescue (PID {pid}) is still running.")
+        event = None
+        if stalled and not self.notified:
+            self.notified = True
+            event = Event("stalled", "ddrescue seems stuck", text, urgent=True)
+        return text, event

@@ -12,6 +12,7 @@ This module has no GUI dependencies.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 # Options of ddrescue 1.30 that take an argument (``ddrescue --help``).
@@ -106,6 +107,9 @@ class RescueProcess:
     domain_mapfile: str | None
     cwd: str | None              # None if not accessible
     cmdline: str
+    # --mapfile-interval save interval in seconds; None: automatic
+    # (30 s to 5 min depending on the mapfile size)
+    mapfile_interval: float | None = None
 
     @property
     def has_mapfile(self) -> bool:
@@ -176,7 +180,59 @@ def read_process(pid: int, proc_root: str = "/proc") -> RescueProcess | None:
         domain_mapfile=_resolve(args.options.get("domain-mapfile"), cwd),
         cwd=cwd,
         cmdline=" ".join(argv),
+        mapfile_interval=save_interval(args.options.get("mapfile-interval")),
     )
+
+
+_INTERVAL = re.compile(r"(\d+)(?:/(\d+)|\.(\d+))?([smhd]?)")
+_UNIT = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def parse_interval(text: str) -> float | None:
+    """Parse an interval like ddrescue: ``30``, ``1.5m``, ``1/2h``, ``2d``."""
+    m = _INTERVAL.fullmatch(text.strip())
+    if not m:
+        return None
+    num, den, frac, unit = m.groups()
+    value = float(f"{num}.{frac}") if frac else int(num)
+    if den:
+        if int(den) == 0:
+            return None
+        value = int(num) / int(den)
+    return value * _UNIT[unit]
+
+
+def save_interval(option: str | None) -> float | None:
+    """Save interval of ``--mapfile-interval=[SAVE][,SYNC]``; None: auto."""
+    if option is None:
+        return None
+    save = option.split(",")[0].strip()
+    if save in ("", "-1"):
+        return None
+    return parse_interval(save)
+
+
+@dataclass(frozen=True)
+class ProcessStatus:
+    state: str          # "R", "S", "D" (uninterruptible I/O), "T" (stopped), …
+    start_time: float   # Unix time
+
+
+def process_status(pid: int, proc_root: str = "/proc") -> ProcessStatus | None:
+    """Scheduler state and start time of a process, or None if it is gone."""
+    try:
+        with open(f"{proc_root}/{pid}/stat", encoding="utf-8",
+                  errors="replace") as f:
+            stat = f.read()
+        # the command name may contain spaces and parentheses
+        fields = stat[stat.rindex(")") + 2:].split()
+        with open(f"{proc_root}/stat", encoding="utf-8") as f:
+            btime = next(int(line.split()[1]) for line in f
+                         if line.startswith("btime "))
+        start = btime + int(fields[19]) / os.sysconf("SC_CLK_TCK")
+        return ProcessStatus(fields[0], start)
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
 
 
 def find_rescues(proc_root: str = "/proc") -> list[RescueProcess]:

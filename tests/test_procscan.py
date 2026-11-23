@@ -50,6 +50,22 @@ class ParseArgsTest(unittest.TestCase):
         self.check(["--", "-weird", "o.img", "o.map"], ["-weird", "o.img", "o.map"])
 
 
+class IntervalTest(unittest.TestCase):
+    def test_parse_interval(self):
+        for text, value in (("30", 30), ("30s", 30), ("1.5m", 90),
+                            ("1/2h", 1800), ("2d", 172800)):
+            self.assertEqual(procscan.parse_interval(text), value, text)
+        for text in ("", "abc", "1/0", "-1", "5x"):
+            self.assertIsNone(procscan.parse_interval(text), text)
+
+    def test_save_interval(self):
+        self.assertIsNone(procscan.save_interval(None))
+        self.assertIsNone(procscan.save_interval("-1,10m"))
+        self.assertIsNone(procscan.save_interval(",10m"))
+        self.assertEqual(procscan.save_interval("0"), 0)
+        self.assertEqual(procscan.save_interval("2m,10m"), 120)
+
+
 class FakeProc:
     """A minimal /proc tree."""
 
@@ -117,6 +133,34 @@ class FindRescuesTest(unittest.TestCase):
         self.assertIsNone(ok.problem)
         self.assertIn("relative path", rel.problem)
         self.assertIn("not readable", missing.problem)
+
+    def test_process_status(self):
+        self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "c"])
+        with open(os.path.join(self.proc.root, "200", "stat"), "w") as f:
+            # comm with spaces and parentheses; starttime is field 22
+            f.write("200 (dd (x) y) D 1 200 200 0 -1 4194304 95 0 1 0 0 0 0 0 "
+                    "20 0 1 0 1500 6516736 545\n")
+        with open(os.path.join(self.proc.root, "stat"), "w") as f:
+            f.write("cpu  1 2 3\nbtime 1000000\nprocesses 5\n")
+        st = procscan.process_status(200, self.proc.root)
+        self.assertEqual(st.state, "D")
+        self.assertEqual(st.start_time, 1000000 + 1500 / os.sysconf("SC_CLK_TCK"))
+        self.assertIsNone(procscan.process_status(201, self.proc.root))
+
+    def test_process_status_of_this_process(self):
+        st = procscan.process_status(os.getpid())
+        self.assertEqual(st.state, "R")
+        import time
+        self.assertLess(st.start_time, time.time() + 1)
+        self.assertGreater(st.start_time, time.time() - 86400 * 365)
+
+    def test_mapfile_interval(self):
+        self.proc.add(200, "ddrescue", ["ddrescue", "--mapfile-interval=1m,5m",
+                                        "a", "b", "/c"])
+        self.proc.add(201, "ddrescue", ["ddrescue", "a", "b", "/c"])
+        p, q = procscan.find_rescues(self.proc.root)
+        self.assertEqual(p.mapfile_interval, 60)
+        self.assertIsNone(q.mapfile_interval)
 
     def test_is_running(self):
         self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "c"])
