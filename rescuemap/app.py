@@ -24,6 +24,9 @@ SHORTCUTS = [
     ("General", [("<Control>o", "Open mapfile"),
                  ("F5", "Reload"),
                  ("<Control>w", "Close mapfile"),
+                 ("F9", "Problem areas and history"),
+                 ("<Control>e", "Export image"),
+                 ("<Control><Shift>c", "Copy summary"),
                  ("<Control>q", "Quit")]),
     ("Map", [("<Control>plus", "Zoom in"),
              ("<Control>minus", "Zoom out"),
@@ -110,8 +113,8 @@ class Application(Adw.Application):
     def _on_shortcuts(self, *_a) -> None:
         if not hasattr(Adw, "ShortcutsDialog"):  # libadwaita < 1.8
             self.get_active_window().toast(
-                "Shortcuts: Ctrl+O open, F5 reload, Ctrl+± zoom, "
-                "Ctrl+0 show all, Ctrl+G go to position")
+                "Shortcuts: Ctrl+O open, F5 reload, F9 sidebar, Ctrl+± zoom, "
+                "Ctrl+0 show all, Ctrl+G go to position, Ctrl+E export")
             return
         dialog = Adw.ShortcutsDialog()
         for title, items in SHORTCUTS:

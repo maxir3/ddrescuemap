@@ -33,14 +33,29 @@ nothing beyond these system libraries.
   double-click to zoom in, right-click to zoom out. The strip above the map
   shows the whole input and the zoomed range; click it to jump. Hover or
   click a cell to see its byte range and status shares.
+- **Problem areas.** A sidebar (`F9`) lists all bad, non-scraped and
+  non-trimmed areas, filterable by status. Click one to jump to it on the
+  map.
+- **History.** The rescued share and the read rate over time, kept per
+  mapfile across restarts of Rescuemap. A falling rate often hints at a
+  drive that is getting worse.
+- **Notifications** when the rescue finishes, when ddrescue stops early,
+  when it enters the next phase and when new read errors appear (at most
+  every five minutes). Useful for rescues that run for hours or days.
+- **Export.** Save the map with a legend as a PNG image (`Ctrl+E`), or copy
+  a plain text summary with all figures and the bad areas (`Ctrl+Shift+C`),
+  for example for a forum post or a repair shop.
 - **Domain mapfiles** (`ddrescue -m`) are taken into account,
   automatically for detected processes or with `--domain`.
+- **Fast with large drives and many errors.** The map is drawn as one
+  scaled image, and mapfiles are read in the background, so the window
+  stays responsive even with hundreds of thousands of mapfile lines.
 - Light and dark style following the system, SI or binary units, three
   cell sizes, drag and drop of mapfiles, "Go to position" (`Ctrl+G`).
 
-![Zoomed in on an area with read errors](docs/zoom-light.png)
+![A finished rescue with the progress history](docs/finished-light.png)
 
-![A finished rescue with 40 bad areas](docs/finished-dark.png)
+![An exported image](docs/export-example.png)
 
 ## Requirements
 
@@ -89,6 +104,9 @@ cd packaging/arch && makepkg -si
 | `Ctrl+O` | Open mapfile |
 | `F5` | Reload |
 | `Ctrl+W` | Close mapfile |
+| `F9` | Show or hide problem areas and history |
+| `Ctrl+E` | Export image |
+| `Ctrl+Shift+C` | Copy summary |
 | `Ctrl++` / `Ctrl+−` | Zoom in / out |
 | `Ctrl+0` | Show everything |
 | `Ctrl+G` | Go to position (`0x1A000000`, `512 MB`, `4 GiB`, `1000s`, `50%`) |
@@ -147,6 +165,19 @@ weights are the same as in ddrescueview (bad sector 80, non-scraped 20,
 non-trimmed 12, rescued 5, non-tried 3, outside domain 1). This keeps small
 problem areas visible at any zoom level.
 
+### Drawing the map
+
+The map can have well over 100 000 cells on a large screen. Instead of
+drawing each cell as a rectangle, Rescuemap builds an image with one
+pixel per cell through a lookup table, scales it up without smoothing and
+cuts out the gaps between the cells. On a 3840×2000 area with 156 000
+cells and 100 000 mapfile blocks, a redraw takes about 40 ms instead of
+100 ms.
+
+Mapfiles are read and parsed in a background thread. A mapfile with
+500 000 lines takes about 0.4 s to parse; the window keeps reacting in the
+meantime (longest pause of the main loop about 30 ms).
+
 ### Rate and remaining time
 
 The rate is the increase of rescued bytes over the last five minutes,
@@ -156,22 +187,53 @@ header. The remaining time is only shown during the first phase
 rate. Trimming, scraping and retrying depend on the number of errors and
 cannot be estimated meaningfully.
 
+### History and notifications
+
+Each time ddrescue saves the mapfile, the time from the mapfile header,
+the rescued bytes and the bad bytes are recorded. The history is stored
+in `~/.cache/rescuemap/history/` (one file per mapfile) and restarts when
+the mapfile belongs to a new rescue.
+
+"New read errors" means: more bytes are non-trimmed, non-scraped or bad
+than at the previous notification. Trimming and scraping only move bytes
+between these states or recover them, which is not reported. While the
+window is in front, an in-window message is shown instead of a desktop
+notification. Notifications can be switched off in the main menu.
+
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| `rescuemap/mapfile.py` | mapfile parser, statistics, cell aggregation (no GUI) |
-| `rescuemap/procscan.py` | detection of ddrescue processes via /proc (no GUI) |
-| `rescuemap/units.py` | formatting, position parsing, rate estimation (no GUI) |
-| `rescuemap/colors.py` | status colors and blending |
+| `rescuemap/mapfile.py` | mapfile parser, statistics, cell aggregation |
+| `rescuemap/procscan.py` | detection of ddrescue processes via /proc |
+| `rescuemap/units.py` | formatting, position parsing, rate estimation |
+| `rescuemap/history.py` | progress history and its storage |
+| `rescuemap/events.py` | what is worth a notification |
+| `rescuemap/export.py` | text summary and PNG export |
+| `rescuemap/loader.py` | reading mapfiles in a worker thread |
+| `rescuemap/colors.py` | status colors, blending, pixel table |
 | `rescuemap/widgets.py` | block map, overview strip, progress bar |
+| `rescuemap/summary.py`, `mapview.py`, `sidebar.py`, `processes.py` | parts of the main window |
 | `rescuemap/window.py`, `app.py` | main window and application |
-| `tests/` | unit tests (`make test`) |
+| `tests/` | unit tests, GUI tests |
+| `tools/check_imports.py` | unused import check (stdlib only) |
 | `data/` | desktop entry and icon |
 | `packaging/arch/` | Arch Linux PKGBUILD |
 
-Run `make check` before committing: it runs the unit tests, byte-compiles
-everything and validates the desktop entry.
+The first seven modules don't use GTK and are fully covered by unit tests.
+
+### Tests
+
+```sh
+make test       # unit tests
+make lint       # byte-compile, unused imports, desktop entry
+make gui-test   # GUI tests in a headless sway session (skipped without sway)
+make check      # all of the above; run it before committing
+```
+
+The GUI tests open real windows, so they only run inside the headless
+sway session started by `tests/run-gui-tests.sh` (or when
+`RESCUEMAP_GUI_TESTS=1` is set explicitly).
 
 ## Authors
 
