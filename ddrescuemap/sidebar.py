@@ -277,10 +277,10 @@ class HistoryPanel(Gtk.Box):
             self.info.set_label(
                 f"{format_size(gained, binary)} rescued since {started} "
                 f"({len(s)} mapfile saves). The history is kept per mapfile "
-                "across restarts of Rescuemap.")
+                "across restarts of ddrescuemap.")
         else:
             self.info.set_label("The history is kept per mapfile across "
-                                "restarts of Rescuemap.")
+                                "restarts of ddrescuemap.")
 
 
 class Sidebar(Gtk.Box):

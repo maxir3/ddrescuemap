@@ -25,7 +25,7 @@ def summary_text(m: mf.Mapfile, path: str, process: RescueProcess | None,
     if process is not None:
         status += (f" (ddrescue PID {process.pid} "
                    f"{'running' if running else 'ended'})")
-    lines = [f"Rescuemap summary, {time.strftime('%Y-%m-%d %H:%M')}",
+    lines = [f"ddrescuemap summary, {time.strftime('%Y-%m-%d %H:%M')}",
              "",
              f"Mapfile:   {path}"]
     command = process.cmdline if process else m.command_line
@@ -143,6 +143,6 @@ def render_image(path: str, m: mf.Mapfile, grid, title: str, subtitle: str,
                    f"{format_size(end - start, binary)} shown")
     text(pad, height - footer - 2, footer_text, 10, alpha=0.6)
     text(width - pad, height - footer - 2,
-         f"Rescuemap · {time.strftime('%Y-%m-%d %H:%M')}", 10, alpha=0.6,
+         f"ddrescuemap · {time.strftime('%Y-%m-%d %H:%M')}", 10, alpha=0.6,
          align=1.0)
     surface.write_to_png(path)

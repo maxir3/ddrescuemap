@@ -87,7 +87,7 @@ class Application(Adw.Application):
 
     def _on_about(self, *_a) -> None:
         about = Adw.AboutDialog(
-            application_name="Rescuemap",
+            application_name="ddrescuemap",
             application_icon=APP_ID,
             version=__version__,
             developer_name=AUTHOR,
@@ -130,7 +130,7 @@ class Application(Adw.Application):
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="rescuemap",
+        prog="ddrescuemap",
         description=("Graphical live view of GNU ddrescue mapfiles. Without a "
                      "mapfile argument, running ddrescue processes are found "
                      "automatically."))

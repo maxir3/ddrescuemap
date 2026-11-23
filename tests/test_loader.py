@@ -5,8 +5,8 @@ import unittest
 
 from gi.repository import GLib
 
-from rescuemap import loader
-from rescuemap import mapfile as mf
+from ddrescuemap import loader
+from ddrescuemap import mapfile as mf
 
 GOOD = "0x0 ? 1\n0x0 0x100 +\n0x100 0x100 ?\n"
 

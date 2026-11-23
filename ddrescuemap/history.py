@@ -1,8 +1,8 @@
-"""Progress history of a rescue, kept across restarts of Rescuemap.
+"""Progress history of a rescue, kept across restarts of ddrescuemap.
 
 One sample is recorded each time ddrescue saves the mapfile, with the
 "Current time" from the mapfile header. Samples are stored per mapfile in
-``~/.cache/rescuemap/history``.
+``~/.cache/ddrescuemap/history``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class Sample:
 
 def _cache_dir() -> str:
     base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    return os.path.join(base, "rescuemap", "history")
+    return os.path.join(base, "ddrescuemap", "history")
 
 
 def cache_path(mapfile_path: str) -> str:

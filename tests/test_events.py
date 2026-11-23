@@ -1,7 +1,7 @@
 import unittest
 
-from rescuemap import events
-from rescuemap import mapfile as mf
+from ddrescuemap import events
+from ddrescuemap import mapfile as mf
 
 
 def mapfile(status, blocks, pass_=1):

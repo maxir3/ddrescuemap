@@ -32,7 +32,7 @@ class ProcessList(Gtk.ListBox):
             self.remove(row)
         if not processes and self.show_placeholder:
             row = Adw.ActionRow(title="No ddrescue process found",
-                                subtitle="Rescuemap checks every few seconds")
+                                subtitle="ddrescuemap checks every few seconds")
             row.add_css_class("dim-label")
             self.append(row)
         for p in processes:

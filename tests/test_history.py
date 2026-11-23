@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from rescuemap import history
+from ddrescuemap import history
 
 
 class HistoryTest(unittest.TestCase):

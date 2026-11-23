@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from rescuemap import mapfile as mf
+from ddrescuemap import mapfile as mf
 
 # written by GNU ddrescue 1.30 in --test-mode
 REAL = """\

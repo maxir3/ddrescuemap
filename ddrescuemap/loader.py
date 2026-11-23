@@ -87,7 +87,7 @@ class Loader:
             return
         self.busy = True
         threading.Thread(target=self._run, args=(path, domain_path, token),
-                         name="rescuemap-loader", daemon=True).start()
+                         name="ddrescuemap-loader", daemon=True).start()
 
     def _run(self, path: str, domain_path: str | None, token: Any) -> None:
         result = read(path, domain_path)

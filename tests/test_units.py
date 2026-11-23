@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from rescuemap import units
+from ddrescuemap import units
 
 
 class FormatTest(unittest.TestCase):

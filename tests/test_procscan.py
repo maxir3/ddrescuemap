@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from rescuemap import procscan
+from ddrescuemap import procscan
 
 
 class ParseArgsTest(unittest.TestCase):

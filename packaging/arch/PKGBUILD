@@ -1,14 +1,14 @@
 #!/hint/bash
 # Maintainer: Max Roder <maxroder@mailbox.org>
-# Builds Rescuemap from the working tree this PKGBUILD lives in.
+# Builds ddrescuemap from the working tree this PKGBUILD lives in.
 # Once the project is published, switch source to the release tarball.
 
-pkgname=rescuemap
+pkgname=ddrescuemap
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Live view of GNU ddrescue rescues: finds running ddrescue processes and shows their mapfile (GTK 4/libadwaita)"
 arch=('any')
-url="https://github.com/maxir3/rescuemap"
+url="https://github.com/maxir3/ddrescuemap"
 license=('GPL-3.0-or-later')
 depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita')
 optdepends=('ddrescue: the data recovery tool whose mapfiles are shown')
@@ -25,5 +25,5 @@ check() {
 package() {
   make -C "$(_tree)" install PREFIX=/usr DESTDIR="$pkgdir"
   find "$pkgdir" -name __pycache__ -prune -exec rm -rf {} +
-  python -m compileall -q -d /usr/share/rescuemap "$pkgdir/usr/share/rescuemap"
+  python -m compileall -q -d /usr/share/ddrescuemap "$pkgdir/usr/share/ddrescuemap"
 }

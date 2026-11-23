@@ -1,23 +1,23 @@
-# Rescuemap
+# ddrescuemap
 
 A live view of [GNU ddrescue](https://www.gnu.org/software/ddrescue/)
 rescues for the Linux desktop.
 
-Start Rescuemap while ddrescue is running. It finds the process on its
+Start ddrescuemap while ddrescue is running. It finds the process on its
 own, opens its mapfile and keeps the view up to date: how much has been
 rescued, where the read errors are, what ddrescue is doing right now, how
 fast it is going and how long the current pass will still take.
 
-![Rescuemap following a running ddrescue](docs/live-dark.png)
+![ddrescuemap following a running ddrescue](docs/live-dark.png)
 
-Rescuemap is a new implementation inspired by
+ddrescuemap is a new implementation inspired by
 [ddrescueview](https://sourceforge.net/projects/ddrescueview) by Martin
 Bittermann. It is written in Python with GTK 4 and libadwaita and needs
 nothing beyond these system libraries.
 
 ## Features
 
-- **Finds running rescues automatically.** Without arguments, Rescuemap
+- **Finds running rescues automatically.** Without arguments, ddrescuemap
   looks for `ddrescue` processes, works out their mapfile from the command
   line and opens it. If none is running, it waits and attaches as soon as
   one starts. Several rescues at once can be switched in the header bar.
@@ -37,7 +37,7 @@ nothing beyond these system libraries.
   non-trimmed areas, filterable by status. Click one to jump to it on the
   map.
 - **History.** The rescued share and the read rate over time, kept per
-  mapfile across restarts of Rescuemap. A falling rate often hints at a
+  mapfile across restarts of ddrescuemap. A falling rate often hints at a
   drive that is getting worse.
 - **Notifications** when the rescue finishes, when ddrescue stops early,
   when it enters the next phase and when new read errors appear (at most
@@ -77,10 +77,10 @@ No pip packages are needed.
 Run directly from the source tree:
 
 ```sh
-python3 -m rescuemap                 # find a running ddrescue
-python3 -m rescuemap disk.map        # open a mapfile
-python3 -m rescuemap -m domain.map disk.map
-python3 -m rescuemap --list          # print running ddrescue processes
+python3 -m ddrescuemap               # find a running ddrescue
+python3 -m ddrescuemap disk.map      # open a mapfile
+python3 -m ddrescuemap -m domain.map disk.map
+python3 -m ddrescuemap --list        # print running ddrescue processes
 ```
 
 Or install it (desktop entry and icon included):
@@ -117,7 +117,7 @@ cd packaging/arch && makepkg -si
 
 ### Finding ddrescue
 
-Rescuemap reads `/proc/<pid>/comm` of all processes and picks those named
+ddrescuemap reads `/proc/<pid>/comm` of all processes and picks those named
 `ddrescue`. Their command line (`/proc/<pid>/cmdline`) is readable for every
 user, even if ddrescue runs as root, so no privileges are needed.
 
@@ -134,7 +134,7 @@ A relative mapfile path is resolved against the process' working directory
 
 Limitations:
 - `/proc/<pid>/cwd` is only accessible for your own processes. If ddrescue
-  runs as root *and* was given a relative mapfile path, Rescuemap lists the
+  runs as root *and* was given a relative mapfile path, ddrescuemap lists the
   process but cannot locate the file. Open it manually, or pass an absolute
   path to ddrescue.
 - The mapfile must be readable for your user. ddrescue creates it with the
@@ -144,7 +144,7 @@ Limitations:
 ### Reading the mapfile
 
 ddrescue rewrites the mapfile in place every few seconds (more rarely for
-large mapfiles, see `--mapfile-interval`). Rescuemap checks its modification
+large mapfiles, see `--mapfile-interval`). ddrescuemap checks its modification
 time once per second and parses it again when it changed. A file that is
 caught half-written (no final newline) is ignored until the next check.
 
@@ -168,7 +168,7 @@ problem areas visible at any zoom level.
 ### Drawing the map
 
 The map can have well over 100 000 cells on a large screen. Instead of
-drawing each cell as a rectangle, Rescuemap builds an image with one
+drawing each cell as a rectangle, ddrescuemap builds an image with one
 pixel per cell through a lookup table, scales it up without smoothing and
 cuts out the gaps between the cells. On a 3840×2000 area with 156 000
 cells and 100 000 mapfile blocks, a redraw takes about 40 ms instead of
@@ -191,7 +191,7 @@ cannot be estimated meaningfully.
 
 Each time ddrescue saves the mapfile, the time from the mapfile header,
 the rescued bytes and the bad bytes are recorded. The history is stored
-in `~/.cache/rescuemap/history/` (one file per mapfile) and restarts when
+in `~/.cache/ddrescuemap/history/` (one file per mapfile) and restarts when
 the mapfile belongs to a new rescue.
 
 "New read errors" means: more bytes are non-trimmed, non-scraped or bad
@@ -204,17 +204,17 @@ notification. Notifications can be switched off in the main menu.
 
 | Path | Contents |
 |---|---|
-| `rescuemap/mapfile.py` | mapfile parser, statistics, cell aggregation |
-| `rescuemap/procscan.py` | detection of ddrescue processes via /proc |
-| `rescuemap/units.py` | formatting, position parsing, rate estimation |
-| `rescuemap/history.py` | progress history and its storage |
-| `rescuemap/events.py` | what is worth a notification |
-| `rescuemap/export.py` | text summary and PNG export |
-| `rescuemap/loader.py` | reading mapfiles in a worker thread |
-| `rescuemap/colors.py` | status colors, blending, pixel table |
-| `rescuemap/widgets.py` | block map, overview strip, progress bar |
-| `rescuemap/summary.py`, `mapview.py`, `sidebar.py`, `processes.py` | parts of the main window |
-| `rescuemap/window.py`, `app.py` | main window and application |
+| `ddrescuemap/mapfile.py` | mapfile parser, statistics, cell aggregation |
+| `ddrescuemap/procscan.py` | detection of ddrescue processes via /proc |
+| `ddrescuemap/units.py` | formatting, position parsing, rate estimation |
+| `ddrescuemap/history.py` | progress history and its storage |
+| `ddrescuemap/events.py` | what is worth a notification |
+| `ddrescuemap/export.py` | text summary and PNG export |
+| `ddrescuemap/loader.py` | reading mapfiles in a worker thread |
+| `ddrescuemap/colors.py` | status colors, blending, pixel table |
+| `ddrescuemap/widgets.py` | block map, overview strip, progress bar |
+| `ddrescuemap/summary.py`, `mapview.py`, `sidebar.py`, `processes.py` | parts of the main window |
+| `ddrescuemap/window.py`, `app.py` | main window and application |
 | `tests/` | unit tests, GUI tests |
 | `tools/check_imports.py` | unused import check (stdlib only) |
 | `data/` | desktop entry and icon |
@@ -233,13 +233,13 @@ make check      # all of the above; run it before committing
 
 The GUI tests open real windows, so they only run inside the headless
 sway session started by `tests/run-gui-tests.sh` (or when
-`RESCUEMAP_GUI_TESTS=1` is set explicitly).
+`DDRESCUEMAP_GUI_TESTS=1` is set explicitly).
 
 ## Authors
 
 **Max Roder** · <maxroder@mailbox.org> · [github.com/maxir3](https://github.com/maxir3)
 
-Rescuemap was developed by Max Roder together with **Claude Opus 5.5**, an
+ddrescuemap was developed by Max Roder together with **Claude Opus 5.5**, an
 AI model by [Anthropic](https://www.anthropic.com/claude), in Claude Code.
 Max set the goals and requirements and made the decisions; Claude wrote
 most of the code, the tests and this documentation. Commits that Claude

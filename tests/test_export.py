@@ -1,7 +1,7 @@
 import unittest
 
-from rescuemap import export
-from rescuemap import mapfile as mf
+from ddrescuemap import export
+from ddrescuemap import mapfile as mf
 
 MAP = """\
 # Mapfile. Created by GNU ddrescue version 1.30

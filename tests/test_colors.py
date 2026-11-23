@@ -2,8 +2,8 @@ import sys
 import time
 import unittest
 
-from rescuemap import colors
-from rescuemap import mapfile as mf
+from ddrescuemap import colors
+from ddrescuemap import mapfile as mf
 
 
 class ColorTest(unittest.TestCase):

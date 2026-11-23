@@ -11,7 +11,7 @@ CELL_SIZES = {"small": 6, "medium": 10, "large": 16}
 
 def _config_path() -> str:
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return os.path.join(base, "rescuemap", "settings.json")
+    return os.path.join(base, "ddrescuemap", "settings.json")
 
 
 @dataclass

@@ -30,7 +30,7 @@ HISTORY_SAVE_S = 60         # write the history to disk at most this often
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, settings: Settings) -> None:
-        super().__init__(application=app, title="Rescuemap")
+        super().__init__(application=app, title="ddrescuemap")
         self.settings = settings
         self.set_default_size(settings.width, settings.height)
         self.set_size_request(380, 480)
@@ -138,7 +138,7 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append_section(None, section)
         section = Gio.Menu()
         section.append("Keyboard Shortcuts", "app.shortcuts")
-        section.append("About Rescuemap", "app.about")
+        section.append("About ddrescuemap", "app.about")
         menu.append_section(None, section)
         return menu
 
@@ -149,7 +149,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
 
         header = Adw.HeaderBar()
-        self.window_title = Adw.WindowTitle(title="Rescuemap")
+        self.window_title = Adw.WindowTitle(title="ddrescuemap")
         header.set_title_widget(self.window_title)
         header.pack_start(Gtk.Button(icon_name="document-open-symbolic",
                                      tooltip_text="Open Mapfile… (Ctrl+O)",
@@ -212,7 +212,7 @@ class MainWindow(Adw.ApplicationWindow):
             icon_name="drive-harddisk-symbolic",
             title="Waiting for ddrescue",
             description=("No running ddrescue process with a mapfile was "
-                         "found. Rescuemap keeps looking and opens it "
+                         "found. ddrescuemap keeps looking and opens it "
                          "automatically as soon as one is started.\n"
                          "You can also open or drop a mapfile here."),
             child=box)
@@ -280,7 +280,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.banner.set_revealed(False)
         self.pill.set_visible(False)
         self.window_title.set_subtitle("")
-        self.set_title("Rescuemap")
+        self.set_title("ddrescuemap")
         self.stack.set_visible_child_name("empty")
         self._scan(force=True)
 
@@ -421,7 +421,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         name = os.path.basename(self.path)
         self.window_title.set_subtitle(name)
-        self.set_title(f"{name} – Rescuemap")
+        self.set_title(f"{name} – ddrescuemap")
         self.summary.update(m, self.path, self.process,
                             self.settings.binary_units)
 
@@ -491,7 +491,7 @@ class MainWindow(Adw.ApplicationWindow):
         n.set_priority(Gio.NotificationPriority.HIGH if ev.urgent
                        else Gio.NotificationPriority.NORMAL)
         # one notification per kind: a newer one replaces the older
-        self.get_application().send_notification(f"rescuemap-{ev.kind}", n)
+        self.get_application().send_notification(f"ddrescuemap-{ev.kind}", n)
 
     def _on_notifications(self, action, value) -> None:
         action.set_state(value)

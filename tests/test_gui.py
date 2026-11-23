@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from rescuemap import mapfile as mf
+from ddrescuemap import mapfile as mf
 
 
 def grid_dark() -> bool:
@@ -14,7 +14,7 @@ def grid_dark() -> bool:
 
 # Opens a real window, so it only runs when explicitly requested
 # (make gui-test runs it in a headless sway session if available).
-ENABLED = os.environ.get("RESCUEMAP_GUI_TESTS") == "1" and bool(
+ENABLED = os.environ.get("DDRESCUEMAP_GUI_TESTS") == "1" and bool(
     os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
 
 MAPFILE = """\
@@ -29,7 +29,7 @@ MAPFILE = """\
 """
 
 
-@unittest.skipUnless(ENABLED, "set RESCUEMAP_GUI_TESTS=1 and a display")
+@unittest.skipUnless(ENABLED, "set DDRESCUEMAP_GUI_TESTS=1 and a display")
 class WindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -40,14 +40,14 @@ class WindowTest(unittest.TestCase):
         import gi
         gi.require_version("Adw", "1")
         from gi.repository import Adw, Gio, GLib
-        from rescuemap import window
-        from rescuemap.settings import Settings
-        from rescuemap.window import MainWindow
+        from ddrescuemap import window
+        from ddrescuemap.settings import Settings
+        from ddrescuemap.window import MainWindow
         # independent of ddrescue processes running on this machine
         cls._find = window.procscan.find_rescues
         window.procscan.find_rescues = lambda *a: []
         cls.GLib = GLib
-        cls.app = Adw.Application(application_id="io.github.maxir3.RescuemapTest",
+        cls.app = Adw.Application(application_id="io.github.maxir3.ddrescuemap.Test",
                                   flags=Gio.ApplicationFlags.NON_UNIQUE)
         cls.app.register(None)
         cls.win = MainWindow(cls.app, Settings())
@@ -55,7 +55,7 @@ class WindowTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        from rescuemap import window
+        from ddrescuemap import window
         window.procscan.find_rescues = cls._find
         cls.win.close()
         cls.tmp.cleanup()
@@ -117,7 +117,7 @@ class WindowTest(unittest.TestCase):
         # the history got its first sample and was saved on close
         self.assertEqual(len(self.win.history.samples), 1)
         self.win.close_mapfile()
-        from rescuemap.history import History, cache_path
+        from ddrescuemap.history import History, cache_path
         self.assertEqual(len(History.load(cache_path(path)).samples), 1)
 
     def test_notifications(self):
@@ -135,10 +135,10 @@ class WindowTest(unittest.TestCase):
                 "0x20001000  0x1FFFF000  ?", "0x20001000  0x00010000  *\n"
                 "0x20011000  0x1FFEF000  +")
             self.rewrite(path, more)
-            self.assertEqual(sent, ["rescuemap-phase", "rescuemap-errors"])
+            self.assertEqual(sent, ["ddrescuemap-phase", "ddrescuemap-errors"])
             done = more.replace("0x20000000     *", "0x20000000     +")
             self.rewrite(path, done)
-            self.assertEqual(sent[-1], "rescuemap-finished")
+            self.assertEqual(sent[-1], "ddrescuemap-finished")
             n = len(sent)
             self.rewrite(path, done.replace("# Current", "#  Current"))
             self.assertEqual(len(sent), n)        # nothing new
@@ -191,7 +191,7 @@ class WindowTest(unittest.TestCase):
             off = y * stride + x * 4
             return int.from_bytes(bytes(data[off:off + 4]), sys.byteorder)
 
-        from rescuemap.colors import mask_color
+        from ddrescuemap.colors import mask_color
         # first cell: rescued only; gap after it: transparent
         r, g, b = (round(c * 255) for c in mask_color(mf.STATUS_BITS["+"],
                                                        grid_dark()))
