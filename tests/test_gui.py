@@ -1,8 +1,16 @@
 """Smoke test of the GUI. Skipped when no display is available."""
 
 import os
+import sys
 import tempfile
 import unittest
+
+from rescuemap import mapfile as mf
+
+
+def grid_dark() -> bool:
+    from gi.repository import Adw
+    return Adw.StyleManager.get_default().get_dark()
 
 # Opens a real window, so it only runs when explicitly requested
 # (make gui-test runs it in a headless sway session if available).
@@ -70,6 +78,30 @@ class WindowTest(unittest.TestCase):
         self.win.close_mapfile()
         self.iterate()
         self.assertEqual(self.win.stack.get_visible_child_name(), "empty")
+
+    def test_render_offscreen(self):
+        import cairo
+        path = os.path.join(self.tmp.name, "render.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.win.open_mapfile(path))
+        grid = self.win.grid
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 200, 100)
+        grid.render(cairo.Context(surface), 200, 100, decorations=False)
+        cols, rows, step, x0, y0 = grid._geometry(200, 100)
+        data = surface.get_data()
+        stride = surface.get_stride()
+
+        def pixel(x, y):
+            off = y * stride + x * 4
+            return int.from_bytes(bytes(data[off:off + 4]), sys.byteorder)
+
+        from rescuemap.colors import mask_color
+        # first cell: rescued only; gap after it: transparent
+        r, g, b = (round(c * 255) for c in mask_color(mf.STATUS_BITS["+"],
+                                                       grid_dark()))
+        self.assertEqual(pixel(x0 + 1, y0 + 1), 0xFF000000 | r << 16 | g << 8 | b)
+        self.assertEqual(pixel(x0 + grid.cell_size, y0 + 1) >> 24, 0)
 
     def test_open_invalid_file(self):
         path = os.path.join(self.tmp.name, "bad.map")

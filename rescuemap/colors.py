@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from functools import lru_cache
 
 from .mapfile import (ALL_STATUSES, BAD_SECTOR, FINISHED, NON_SCRAPED,
@@ -73,3 +74,25 @@ def mask_color(mask: int, dark: bool) -> RGB | None:
     if not total:
         return None
     return (r / total, g / total, b / total)
+
+
+@lru_cache(maxsize=2)
+def pixel_table(dark: bool) -> tuple[bytes, ...]:
+    """Pixel for every possible cell mask in cairo's ARGB32 memory layout
+    (native-endian 32-bit premultiplied ARGB, i.e. B, G, R, A bytes on
+    little-endian machines). Empty cells are transparent."""
+    table = []
+    for mask in range(256):
+        rgb = mask_color(mask, dark)
+        if rgb is None:
+            table.append(bytes(4))
+            continue
+        r, g, b = (round(c * 255) for c in rgb)
+        argb = (0xFF << 24) | (r << 16) | (g << 8) | b
+        table.append(argb.to_bytes(4, sys.byteorder))
+    return tuple(table)
+
+
+def mask_pixels(masks: bytes | bytearray, dark: bool) -> bytearray:
+    """One ARGB32 pixel per cell mask (see :func:`pixel_table`)."""
+    return bytearray(b"".join(map(pixel_table(dark).__getitem__, masks)))

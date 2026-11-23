@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import math
-from collections import defaultdict
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GObject, Gtk  # noqa: E402
 
-from .colors import mask_color, status_color  # noqa: E402
+from .colors import mask_pixels, status_color  # noqa: E402
 from .mapfile import (BAD_SECTOR, FINISHED, NON_SCRAPED, NON_TRIED,  # noqa: E402
                       NON_TRIMMED, OUTSIDE_DOMAIN, Mapfile, cell_of,
                       cell_start)
@@ -41,6 +41,40 @@ def _fg(widget: Gtk.Widget) -> tuple[float, float, float]:
 def _accent() -> tuple[float, float, float]:
     c = Adw.StyleManager.get_default().get_accent_color_rgba()
     return (c.red, c.green, c.blue)
+
+
+def paint_cells(cr, masks, cols: int, rows: int, x0: float, y0: float,
+                cell_w: float, cell_h: float, gap: float, dark: bool) -> None:
+    """Paint one cell per mask, row by row, with ``gap`` pixels between.
+
+    The masks are turned into an image with one pixel per cell, which is
+    scaled up without smoothing; the gaps are cut out afterwards. This is
+    much faster than drawing every cell as a rectangle (see README).
+    """
+    n = cols * rows
+    data = mask_pixels(masks[:n], dark)
+    if len(data) < n * 4:
+        data.extend(bytes(n * 4 - len(data)))
+    image = cairo.ImageSurface.create_for_data(
+        data, cairo.FORMAT_ARGB32, cols, rows, cols * 4)
+    sx, sy = cell_w + gap, cell_h + gap
+    cr.save()
+    cr.translate(x0, y0)
+    cr.scale(sx, sy)
+    cr.set_source_surface(image, 0, 0)
+    cr.get_source().set_filter(cairo.FILTER_NEAREST)
+    cr.rectangle(0, 0, cols, rows)
+    cr.fill()
+    cr.restore()
+    if gap:
+        cr.save()
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        for c in range(cols):
+            cr.rectangle(x0 + c * sx + cell_w, y0, gap, rows * sy)
+        for r in range(rows):
+            cr.rectangle(x0, y0 + r * sy + cell_h, cols * sx, gap)
+        cr.fill()
+        cr.restore()
 
 
 class Swatch(Gtk.DrawingArea):
@@ -157,20 +191,8 @@ class OverviewBar(Gtk.DrawingArea):
         key = (id(m), w)
         if not self._cache or self._cache[0] != key:
             self._cache = (key, m.cell_masks(m.start, m.end, w))
-        masks = self._cache[1]
         dark = _is_dark()
-        runs = []  # merge equal neighbouring columns into one rectangle
-        start = 0
-        for x in range(1, w + 1):
-            if x == w or masks[x] != masks[start]:
-                runs.append((start, x, masks[start]))
-                start = x
-        for x0, x1, mask in runs:
-            color = mask_color(mask, dark)
-            if color:
-                cr.set_source_rgb(*color)
-                cr.rectangle(x0, 0, x1 - x0, h)
-                cr.fill()
+        paint_cells(cr, self._cache[1], w, 1, 0, 0, 1, h, 0, dark)
         # current position
         if m.start <= m.current_pos < m.end:
             px = (m.current_pos - m.start) / m.size * w
@@ -303,8 +325,9 @@ class BlockGrid(Gtk.DrawingArea):
 
     # -- geometry ---------------------------------------------------------
 
-    def _geometry(self):
-        w, h = self.get_width(), self.get_height()
+    def _geometry(self, w: int | None = None, h: int | None = None):
+        if w is None or h is None:
+            w, h = self.get_width(), self.get_height()
         step = self.cell_size + self.gap
         cols = max(1, (w + self.gap) // step)
         rows = max(1, (h + self.gap) // step)
@@ -418,31 +441,28 @@ class BlockGrid(Gtk.DrawingArea):
     # -- drawing ----------------------------------------------------------
 
     def _draw(self, _area, cr, w, h) -> None:
+        self.render(cr, w, h)
+
+    def render(self, cr, w: int, h: int, decorations: bool = True) -> None:
+        """Draw the map for a ``w`` × ``h`` area (also used for export).
+
+        ``decorations`` adds the current position, selection and hover
+        markers.
+        """
         m = self.mapfile
         if not m or not m.size:
             return
-        cols, rows, step, x0, y0 = self._geometry()
+        cols, rows, step, x0, y0 = self._geometry(w, h)
         n = cols * rows
         start, end = self.view
         key = (id(m), start, end, n)
         if not self._cache or self._cache[0] != key:
             self._cache = (key, m.cell_masks(start, end, n))
         masks = self._cache[1]
-        dark = _is_dark()
         cs = self.cell_size
-
-        groups: dict[int, list[int]] = defaultdict(list)
-        for i, mask in enumerate(masks):
-            groups[mask].append(i)
-        for mask, cells in groups.items():
-            color = mask_color(mask, dark)
-            if color is None:
-                continue
-            cr.set_source_rgb(*color)
-            for i in cells:
-                r, c = divmod(i, cols)
-                cr.rectangle(x0 + c * step, y0 + r * step, cs, cs)
-            cr.fill()
+        paint_cells(cr, masks, cols, rows, x0, y0, cs, cs, self.gap, _is_dark())
+        if not decorations:
+            return
 
         def ring(i: int, rgb, width: float, alpha: float = 1.0) -> None:
             r, c = divmod(i, cols)

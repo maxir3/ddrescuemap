@@ -110,10 +110,15 @@ class Mapfile:
     totals: dict[str, int] = field(init=False)
     bad_areas: int = field(init=False)
     _starts: list[int] = field(init=False, repr=False)
+    _ends: list[int] = field(init=False, repr=False)
+    _bits: list[int] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.blocks.sort(key=lambda b: b.pos)
         self._starts = [b.pos for b in self.blocks]
+        # parallel lists for the hot loop in cell_masks()
+        self._ends = [b.pos + b.size for b in self.blocks]
+        self._bits = [STATUS_BITS[b.status] for b in self.blocks]
         self.totals = {s: 0 for s in ALL_STATUSES}
         self.bad_areas = 0
         prev: Block | None = None
@@ -206,6 +211,28 @@ class Mapfile:
         span = end - start
         if ncells <= 0 or span <= 0:
             return masks
+        starts, ends, bits = self._starts, self._ends, self._bits
+        for i in range(self._first_index(start), len(starts)):
+            a = starts[i]
+            if a >= end:
+                break
+            z = ends[i]
+            if a < start:
+                a = start
+            if z > end:
+                z = end
+            if z <= a:
+                continue
+            bit = bits[i]
+            c0 = (a - start) * ncells // span        # cell_of(a)
+            c1 = (z - 1 - start) * ncells // span    # cell_of(z - 1)
+            masks[c0] |= bit
+            if c1 > c0:
+                masks[c1] |= bit
+                if c1 - c0 > 1:
+                    # blocks don't overlap, so inner cells contain only this block
+                    masks[c0 + 1:c1] = bytes((bit,)) * (c1 - c0 - 1)
+        return masks
         for i in range(self._first_index(start), len(self.blocks)):
             b = self.blocks[i]
             if b.pos >= end:
