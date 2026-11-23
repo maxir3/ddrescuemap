@@ -1,3 +1,4 @@
+import os
 import unittest
 
 from rescuemap import units
@@ -23,6 +24,18 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(units.format_percent(0.00001), "<0.01 %")
         self.assertEqual(units.format_percent(0.99999), ">99.99 %")
         self.assertEqual(units.format_percent(1), "100.00 %")
+
+
+class PathTest(unittest.TestCase):
+    def test_display_path(self):
+        home = os.path.expanduser("~")
+        self.assertEqual(units.display_path(home + "/x/disk.map"), "~/x/disk.map")
+        self.assertEqual(units.display_path("/srv/disk.map"), "/srv/disk.map")
+        self.assertEqual(units.display_path(home + "x"), home + "x")
+
+    def test_short_path(self):
+        self.assertEqual(units.short_path("/dev/sdb"), "/dev/sdb")
+        self.assertEqual(units.short_path("/mnt/backup/disk.img"), "disk.img")
 
 
 class ParsePositionTest(unittest.TestCase):

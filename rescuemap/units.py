@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections import deque
 
@@ -123,3 +124,14 @@ def parse_position(text: str, start: int, size: int) -> int | None:
         return int(float(num) * _SUFFIXES[unit])
     except ValueError:
         return None
+
+
+def display_path(path: str) -> str:
+    """Abbreviate the home directory as ~."""
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+def short_path(path: str) -> str:
+    """Devices with their full path, regular files with their name only."""
+    return path if path.startswith("/dev/") else os.path.basename(path)

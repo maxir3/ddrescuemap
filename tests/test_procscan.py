@@ -106,6 +106,17 @@ class FindRescuesTest(unittest.TestCase):
         self.proc.add(200, "ddrescue", ["ddrescue", "/dev/sdb", "/tmp/o.img"])
         p = procscan.find_rescues(self.proc.root)[0]
         self.assertFalse(p.has_mapfile)
+        self.assertEqual(p.problem, "started without a mapfile")
+
+    def test_problem(self):
+        self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "disk.map"],
+                      cwd=self.work.name)
+        self.proc.add(201, "ddrescue", ["ddrescue", "a", "b", "rel.map"])
+        self.proc.add(202, "ddrescue", ["ddrescue", "a", "b", "/nonexistent.map"])
+        ok, rel, missing = procscan.find_rescues(self.proc.root)
+        self.assertIsNone(ok.problem)
+        self.assertIn("relative path", rel.problem)
+        self.assertIn("not readable", missing.problem)
 
     def test_is_running(self):
         self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "c"])

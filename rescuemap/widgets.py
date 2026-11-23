@@ -316,6 +316,11 @@ class BlockGrid(Gtk.DrawingArea):
         cols, rows, *_ = self._geometry()
         return cols * rows
 
+    @property
+    def ncells(self) -> int:
+        """Number of cells that fit into the current widget size."""
+        return self._ncells()
+
     def _set_view(self, start: int, end: int) -> None:
         m = self.mapfile
         if not m:

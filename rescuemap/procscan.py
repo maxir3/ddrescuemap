@@ -119,6 +119,18 @@ class RescueProcess:
     def mapfile_readable(self) -> bool:
         return self.mapfile_resolved and os.access(self.mapfile, os.R_OK)
 
+    @property
+    def problem(self) -> str | None:
+        """Why the mapfile of this process cannot be shown, or None."""
+        if not self.has_mapfile:
+            return "started without a mapfile"
+        if not self.mapfile_resolved:
+            return ("relative path; the working directory of this process "
+                    "is not accessible – open the file manually")
+        if not self.mapfile_readable:
+            return f"{self.mapfile} is not readable"
+        return None
+
 
 def _split_cmdline(raw: bytes) -> list[str]:
     parts = raw.split(b"\0")
