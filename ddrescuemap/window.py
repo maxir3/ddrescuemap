@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+import traceback
 from html import escape
 
 import gi
@@ -57,6 +58,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._notified_problem = 0
         self._error_throttle = events.ErrorThrottle()
         self._finished_notified = False
+        self._tick_error: str | None = None   # last error reported by _tick
 
         self._build_actions()
         self._build_ui()
@@ -457,10 +459,20 @@ class MainWindow(Adw.ApplicationWindow):
     # -------------------------------------------------------------- events
 
     def _tick(self) -> bool:
-        self._check_file()
-        self._scan()
-        if self.mapfile:
-            self._update_rate()
+        # An exception escaping a GLib timeout callback removes the timer
+        # for good: the window would keep showing "Live" without ever
+        # updating again. Report errors and keep the timer running.
+        try:
+            self._check_file()
+            self._scan()
+            if self.mapfile:
+                self._update_rate()
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            msg = f"{type(e).__name__}: {e}"
+            if msg != self._tick_error:  # don't toast the same error every second
+                self._tick_error = msg
+                self.toast(f"Internal error: {msg}")
         return GLib.SOURCE_CONTINUE
 
     # ------------------------------------------------------- notifications

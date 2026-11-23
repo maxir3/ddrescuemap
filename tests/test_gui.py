@@ -146,6 +146,22 @@ class WindowTest(unittest.TestCase):
             del self.win.is_active
             del app.send_notification
 
+    def test_tick_survives_errors(self):
+        import contextlib
+        import io
+
+        def boom(*a, **kw):
+            raise RuntimeError("boom")
+        self.win._scan = boom
+        try:
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertTrue(self.win._tick())
+                self.assertTrue(self.win._tick())
+        finally:
+            del self.win._scan
+        self.assertEqual(err.getvalue().count("RuntimeError: boom"), 2)
+        self.assertEqual(self.win._tick_error, "RuntimeError: boom")
+
     def rewrite(self, path, text):
         import time
         with open(path, "w") as f:
