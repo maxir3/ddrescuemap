@@ -152,6 +152,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{p.pid}\t{p.mapfile or '-'}\t({state})\t{p.cmdline}")
         return 0 if procs else 1
 
+    # never compete with ddrescue for CPU time, e.g. while parsing a huge
+    # mapfile; the window does not need much
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     app = Application(args)
     # quit cleanly on Ctrl+C in the terminal and on SIGTERM
     for sig in (signal.SIGINT, signal.SIGTERM):

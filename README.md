@@ -148,7 +148,9 @@ Limitations:
 
 ddrescue rewrites the mapfile in place every few seconds (more rarely for
 large mapfiles, see `--mapfile-interval`). ddrescuemap checks its modification
-time once per second and parses it again when it changed.
+time once per second and parses it again when it changed. ddrescuemap
+only reads the mapfile and `/proc`, never the drives, and runs with a
+lower CPU priority (nice 10), so it does not slow down the rescue.
 
 A read can catch the file half-written. It is ignored until the next
 check if it does not end with a newline or the file changed while it was
