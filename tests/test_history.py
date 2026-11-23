@@ -31,6 +31,35 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(h.samples[0].time, 1)
         self.assertEqual(h.samples[-1].time, history.MAX_SAMPLES + 1)
 
+    def test_merge(self):
+        a, b = history.History(), history.History()
+        for t in (1, 3, 5):
+            a.add(t, t * 10, 0, 1000)
+        for t in (2, 4, 6):
+            b.add(t, t * 10, 0, 1000)
+        b.samples.insert(0, history.Sample(0, 0, 0, 1000))   # before a's start
+        b.add(7, 70, 0, 999)                                  # other rescue
+        a.merge(b)
+        self.assertEqual([s.time for s in a.samples], [1, 3, 5])
+        b = history.History([history.Sample(t, t * 10, 0, 1000)
+                             for t in (0, 2, 4, 6)])
+        a.merge(b)
+        self.assertEqual([s.time for s in a.samples], [1, 2, 3, 4, 5, 6])
+
+    def test_two_windows_share_the_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "h.json")
+            a, b = history.History(), history.History()
+            a.add(1, 10, 0, 1000)
+            a.save(path)
+            b = history.History.load(path)
+            a.add(2, 20, 0, 1000)
+            b.add(3, 30, 0, 1000)
+            a.save(path)
+            b.save(path)
+            self.assertEqual([s.time for s in history.History.load(path).samples],
+                             [1, 2, 3])
+
     def test_save_and_load(self):
         with tempfile.TemporaryDirectory() as d:
             os.environ["XDG_CACHE_HOME"] = d

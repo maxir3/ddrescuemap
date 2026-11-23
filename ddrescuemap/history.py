@@ -50,12 +50,32 @@ class History:
             if size != last.size or rescued < last.rescued:
                 self.samples.clear()
         self.samples.append(Sample(time, rescued, bad, size))
+        self._thin()
+        return True
+
+    def _thin(self) -> None:
         if len(self.samples) > MAX_SAMPLES:
             # keep the first and the latest samples at full resolution and
             # thin out the middle part
-            keep = self.samples[:1] + self.samples[1:-1000:2] + self.samples[-1000:]
-            self.samples = keep
-        return True
+            s = self.samples
+            self.samples = s[:1] + s[1:-1000:2] + s[-1000:]
+
+    def merge(self, other: "History") -> None:
+        """Add the samples another window recorded for the same mapfile.
+
+        Several ddrescuemap windows may show the same mapfile and save the
+        same history file. Without merging, each save would drop the
+        samples of the other window. Only samples of the same rescue (same
+        size, not before our first sample) are taken over.
+        """
+        if not self.samples:
+            return
+        first, size = self.samples[0].time, self.samples[-1].size
+        by_time = {s.time: s for s in other.samples
+                   if s.size == size and s.time >= first}
+        by_time.update((s.time, s) for s in self.samples)
+        self.samples = sorted(by_time.values(), key=lambda s: s.time)
+        self._thin()
 
     def rates(self) -> list[tuple[float, float]]:
         """(time, bytes per second) between consecutive samples."""
@@ -84,6 +104,7 @@ class History:
             return cls()
 
     def save(self, path: str) -> None:
+        self.merge(History.load(path))
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + ".tmp"
