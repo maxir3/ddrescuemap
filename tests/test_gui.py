@@ -158,6 +158,22 @@ class WindowTest(unittest.TestCase):
             time.sleep(0.005)
         self.iterate()
 
+    def test_export(self):
+        import cairo
+        path = os.path.join(self.tmp.name, "export.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.open_and_wait(path))
+        png = os.path.join(self.tmp.name, "export.png")
+        self.win.export_image_to(png)
+        img = cairo.ImageSurface.create_from_png(png)
+        self.assertEqual(img.get_width(), 1600)
+        # background is opaque everywhere, also in the gaps between cells
+        data = bytes(img.get_data())
+        self.assertNotIn(0, data[3::4])
+        self.win.lookup_action("copy-summary").activate(None)
+        self.iterate()
+
     def test_render_offscreen(self):
         import cairo
         path = os.path.join(self.tmp.name, "render.map")

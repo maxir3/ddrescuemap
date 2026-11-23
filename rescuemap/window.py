@@ -13,7 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
-from . import events, procscan  # noqa: E402
+from . import events, export, procscan  # noqa: E402
 from .history import History, cache_path  # noqa: E402
 from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: E402
 from .mapview import MapView  # noqa: E402
@@ -93,6 +93,8 @@ class MainWindow(Adw.ApplicationWindow):
         add("zoom-out", lambda: self.grid.zoom(0.5), ["<Control>minus"])
         add("zoom-reset", lambda: self.grid.reset_zoom(), ["<Control>0"])
         add("goto-position", self._goto_position, ["<Control>g"])
+        add("export-image", self._export_image, ["<Control>e"])
+        add("copy-summary", self._copy_summary, ["<Control><Shift>c"])
         add("close-mapfile", self.close_mapfile, ["<Control>w"])
         add("toggle-sidebar", lambda: self.split.set_show_sidebar(
             not self.split.get_show_sidebar()), ["F9"])
@@ -121,6 +123,10 @@ class MainWindow(Adw.ApplicationWindow):
         section.append("Go to Position…", "win.goto-position")
         section.append("Close Mapfile", "win.close-mapfile")
         section.append("Problem Areas and History", "win.toggle-sidebar")
+        menu.append_section(None, section)
+        section = Gio.Menu()
+        section.append("Export Image…", "win.export-image")
+        section.append("Copy Summary", "win.copy-summary")
         menu.append_section(None, section)
         section = Gio.Menu()
         section.append("Binary Units (MiB, GiB)", "win.binary-units")
@@ -575,6 +581,56 @@ class MainWindow(Adw.ApplicationWindow):
             return  # cancelled
         if f and f.get_path():
             self.open_mapfile(f.get_path())
+
+    def _copy_summary(self) -> None:
+        if not self.mapfile or not self.path:
+            return
+        text = export.summary_text(self.mapfile, self.path, self.process,
+                                   self.live, self.settings.binary_units)
+        self.get_clipboard().set_content(
+            Gdk.ContentProvider.new_for_value(text))
+        self.toast("Summary copied to the clipboard")
+
+    def _export_image(self) -> None:
+        if not self.mapfile or not self.path:
+            return
+        stem = os.path.splitext(os.path.basename(self.path))[0]
+        dialog = Gtk.FileDialog(title="Export Image",
+                                initial_name=f"{stem}.png")
+        png = Gtk.FileFilter(name="PNG images")
+        png.add_mime_type("image/png")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(png)
+        dialog.set_filters(filters)
+        dialog.set_initial_folder(
+            Gio.File.new_for_path(os.path.dirname(self.path)))
+        dialog.save(self, None, self._on_export_chosen)
+
+    def _on_export_chosen(self, dialog, result) -> None:
+        try:
+            f = dialog.save_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if f and f.get_path():
+            self.export_image_to(f.get_path())
+
+    def export_image_to(self, target: str) -> None:
+        m = self.mapfile
+        if not m or not self.path:
+            return
+        subtitle = f"{self.summary.percent_label.get_label()} · " \
+                   f"{self.summary.phase_label.get_label()}"
+        if m.current_time:
+            subtitle += f" · saved {m.current_time}"
+        try:
+            export.render_image(
+                target, m, self.grid, os.path.basename(self.path), subtitle,
+                self.settings.binary_units,
+                Adw.StyleManager.get_default().get_dark())
+        except Exception as e:  # cairo raises various error types
+            self.toast(f"Export failed: {describe_error(e)}")
+            return
+        self.toast(f"Image saved as {os.path.basename(target)}")
 
     def _goto_position(self) -> None:
         if not self.mapfile:
