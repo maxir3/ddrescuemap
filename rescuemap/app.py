@@ -13,7 +13,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, __version__  # noqa: E402
+from . import (APP_ID, AUTHOR, AUTHOR_EMAIL, CO_AUTHOR,  # noqa: E402
+               CO_AUTHOR_URL, WEBSITE, __version__)
 from .settings import Settings  # noqa: E402
 from .window import MainWindow  # noqa: E402
 
@@ -86,9 +87,18 @@ class Application(Adw.Application):
             application_name="Rescuemap",
             application_icon=APP_ID,
             version=__version__,
+            developer_name=AUTHOR,
+            developers=[f"{AUTHOR} <{AUTHOR_EMAIL}>",
+                        f"{CO_AUTHOR} {CO_AUTHOR_URL}"],
+            copyright=f"© 2026 {AUTHOR}",
+            website=WEBSITE,
+            issue_url=f"{WEBSITE}/issues",
             comments=("Live view of GNU ddrescue rescues. Finds running "
                       "ddrescue processes and shows their mapfile as a "
-                      "block map."),
+                      "block map.\n\n"
+                      f"Written by {AUTHOR} together with {CO_AUTHOR}, "
+                      "an AI model, which wrote most of the code, the "
+                      "tests and the documentation."),
             license_type=Gtk.License.GPL_3_0,
         )
         about.add_acknowledgement_section(

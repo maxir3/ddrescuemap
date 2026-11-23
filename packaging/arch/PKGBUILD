@@ -1,4 +1,5 @@
 #!/hint/bash
+# Maintainer: Max Roder <maxroder@mailbox.org>
 # Builds Rescuemap from the working tree this PKGBUILD lives in.
 # Once the project is published, switch source to the release tarball.
 

@@ -2,3 +2,9 @@
 
 __version__ = "0.1.0"
 APP_ID = "io.github.maxir3.Rescuemap"
+
+AUTHOR = "Max Roder"
+AUTHOR_EMAIL = "maxroder@mailbox.org"
+WEBSITE = "https://github.com/maxir3/rescuemap"
+CO_AUTHOR = "Claude Opus 5.5 (Anthropic)"
+CO_AUTHOR_URL = "https://www.anthropic.com/claude"

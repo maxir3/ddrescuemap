@@ -173,6 +173,20 @@ cannot be estimated meaningfully.
 Run `make check` before committing: it runs the unit tests, byte-compiles
 everything and validates the desktop entry.
 
+## Authors
+
+**Max Roder** · <maxroder@mailbox.org> · [github.com/maxir3](https://github.com/maxir3)
+
+Rescuemap was developed by Max Roder together with **Claude Opus 5.5**, an
+AI model by [Anthropic](https://www.anthropic.com/claude), in Claude Code.
+Max set the goals and requirements and made the decisions; Claude wrote
+most of the code, the tests and this documentation. Commits that Claude
+contributed to carry a `Co-Authored-By` line.
+
+Bug reports and suggestions are welcome by e-mail or as GitHub issues.
+
 ## License
 
 GPL-3.0-or-later. See [COPYING](COPYING).
+
+© 2026 Max Roder
