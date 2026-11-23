@@ -45,15 +45,15 @@ nothing beyond these system libraries.
 ## Requirements
 
 - Python ≥ 3.10
-- PyGObject, GTK ≥ 4.12, libadwaita ≥ 1.6 (≥ 1.8 for the shortcut overview)
+- PyGObject with pycairo, GTK ≥ 4.12, libadwaita ≥ 1.6 (≥ 1.8 for the shortcut overview)
 
 These are standard packages on current distributions, for example:
 
 | Distribution | Packages |
 |---|---|
-| Arch Linux | `python-gobject gtk4 libadwaita` |
-| Debian / Ubuntu | `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1` |
-| Fedora | `python3-gobject gtk4 libadwaita` |
+| Arch Linux | `python-gobject python-cairo gtk4 libadwaita` |
+| Debian / Ubuntu | `python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1` |
+| Fedora | `python3-gobject python3-cairo gtk4 libadwaita` |
 
 No pip packages are needed.
 
