@@ -25,6 +25,7 @@ import bisect
 import os
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import NamedTuple
 
 # Block statuses as used in the mapfile.
 NON_TRIED = "?"
@@ -85,8 +86,7 @@ def parse_number(token: str) -> int:
     return int(t, 10)
 
 
-@dataclass(frozen=True, slots=True)
-class Block:
+class Block(NamedTuple):
     pos: int
     size: int
     status: str
@@ -114,7 +114,7 @@ class Mapfile:
     _bits: list[int] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self.blocks.sort(key=lambda b: b.pos)
+        _ensure_sorted(self.blocks)
         self._starts = [b.pos for b in self.blocks]
         # parallel lists for the hot loop in cell_masks()
         self._ends = [b.pos + b.size for b in self.blocks]
@@ -285,8 +285,12 @@ def parse(text: str, path: str | None = None) -> Mapfile:
             continue
         if len(fields) != 3 or fields[2] not in BLOCK_STATUSES:
             raise MapfileError(f"line {lineno}: invalid block line")
+        p, z = fields[0], fields[1]
         try:
-            pos, size = parse_number(fields[0]), parse_number(fields[1])
+            if p[:2] == "0x" and z[:2] == "0x":  # fast path: what ddrescue writes
+                pos, size = int(p, 16), int(z, 16)
+            else:
+                pos, size = parse_number(p), parse_number(z)
         except ValueError as e:
             raise MapfileError(f"line {lineno}: {e}") from None
         if size > 0:
@@ -323,10 +327,16 @@ def _parse_comment(c: str, meta: dict[str, str]) -> None:
             meta[key] = c[len(label):].strip()
 
 
+def _ensure_sorted(blocks: list[Block]) -> None:
+    """Sort by position; ddrescue writes them sorted, so usually a no-op."""
+    if any(a.pos > b.pos for a, b in zip(blocks, blocks[1:])):
+        blocks.sort(key=lambda b: b.pos)
+
+
 def _check_blocks(blocks: list[Block]) -> None:
-    blocks.sort(key=lambda b: b.pos)
+    _ensure_sorted(blocks)
     for prev, cur in zip(blocks, blocks[1:]):
-        if cur.pos < prev.end:
+        if cur.pos < prev.pos + prev.size:
             raise MapfileError(
                 f"overlapping blocks at 0x{prev.pos:X} and 0x{cur.pos:X}")
 
