@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import dataclass
 
 # Options of ddrescue 1.30 that take an argument (``ddrescue --help``).
@@ -184,7 +185,9 @@ def read_process(pid: int, proc_root: str = "/proc") -> RescueProcess | None:
     )
 
 
-_INTERVAL = re.compile(r"(\d+)(?:/(\d+)|\.(\d+))?([smhd]?)")
+# Any user can start a process named ddrescue with any command line: keep
+# the numbers short, so they can neither overflow nor take long to convert.
+_INTERVAL = re.compile(r"(\d{1,9})(?:/(\d{1,9})|\.(\d{1,9}))?([smhd]?)")
 _UNIT = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
@@ -244,7 +247,14 @@ def find_rescues(proc_root: str = "/proc") -> list[RescueProcess]:
         return result
     for name in entries:
         if name.isdigit():
-            p = read_process(int(name), proc_root)
+            try:
+                p = read_process(int(name), proc_root)
+            except Exception as e:  # noqa: BLE001
+                # the command line comes from any user; one odd process
+                # must not break the detection of all others
+                print(f"ddrescuemap: skipping process {name}: {e!r}",
+                      file=sys.stderr)
+                continue
             if p is not None:
                 result.append(p)
     return sorted(result, key=lambda p: p.pid)

@@ -55,7 +55,8 @@ class IntervalTest(unittest.TestCase):
         for text, value in (("30", 30), ("30s", 30), ("1.5m", 90),
                             ("1/2h", 1800), ("2d", 172800)):
             self.assertEqual(procscan.parse_interval(text), value, text)
-        for text in ("", "abc", "1/0", "-1", "5x"):
+        for text in ("", "abc", "1/0", "-1", "5x", "9" * 5000,
+                     "1/" + "9" * 400, "9" * 400 + ".5"):
             self.assertIsNone(procscan.parse_interval(text), text)
 
     def test_save_interval(self):
@@ -161,6 +162,23 @@ class FindRescuesTest(unittest.TestCase):
         p, q = procscan.find_rescues(self.proc.root)
         self.assertEqual(p.mapfile_interval, 60)
         self.assertIsNone(q.mapfile_interval)
+
+    def test_odd_process_does_not_break_the_scan(self):
+        self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "/c"])
+        self.proc.add(201, "ddrescue", ["ddrescue", "a", "b", "/d"])
+        orig = procscan.save_interval
+
+        def boom(option):
+            raise RuntimeError("odd")
+        procscan.save_interval = boom
+        try:
+            import contextlib
+            import io
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(procscan.find_rescues(self.proc.root), [])
+        finally:
+            procscan.save_interval = orig
+        self.assertIn("skipping process 200", err.getvalue())
 
     def test_is_running(self):
         self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "c"])
