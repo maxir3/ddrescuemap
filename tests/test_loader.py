@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import tempfile
 import time
@@ -76,6 +78,26 @@ class LoaderTest(unittest.TestCase):
                 time.sleep(0.005)
             self.assertEqual(got, [(paths[0], 0), (paths[2], 2)])
             self.assertFalse(ld.busy)
+
+    def test_unexpected_exception_does_not_block(self):
+        """A crash while reading must not leave the loader busy forever."""
+        got = []
+        ld = loader.Loader(lambda r, token: got.append(r))
+        orig = loader.read
+        loader.read = lambda *a: 1 / 0
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                ld.load("/x.map", None, 0)
+                ctx = GLib.MainContext.default()
+                deadline = time.monotonic() + 5
+                while not got and time.monotonic() < deadline:
+                    ctx.iteration(False)
+                    time.sleep(0.005)
+        finally:
+            loader.read = orig
+        self.assertIsInstance(got[0].error, ZeroDivisionError)
+        self.assertIsNone(got[0].mapfile)
+        self.assertFalse(ld.busy)
 
 
 if __name__ == "__main__":

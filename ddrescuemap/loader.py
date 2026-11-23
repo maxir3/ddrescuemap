@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import threading
+import traceback
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -90,7 +91,13 @@ class Loader:
                          name="ddrescuemap-loader", daemon=True).start()
 
     def _run(self, path: str, domain_path: str | None, token: Any) -> None:
-        result = read(path, domain_path)
+        try:
+            result = read(path, domain_path)
+        except Exception as e:  # noqa: BLE001
+            # e.g. MemoryError or a parser bug: an exception here would end
+            # the thread without a result, and busy would stay set forever
+            traceback.print_exc()
+            result = LoadResult(path, domain_path, error=e)
         # default priority: with the idle priority, a running animation (the
         # loading spinner) can delay the result for seconds
         GLib.idle_add(self._done, result, token, priority=GLib.PRIORITY_DEFAULT)
