@@ -19,6 +19,7 @@ class Settings:
     binary_units: bool = False
     cell_size: str = "medium"
     show_sidebar: bool = False
+    notifications: bool = True
     width: int = 1100
     height: int = 780
 

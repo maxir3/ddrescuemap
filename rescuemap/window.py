@@ -13,7 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from . import mapfile as mf  # noqa: E402
-from . import procscan  # noqa: E402
+from . import events, procscan  # noqa: E402
 from .history import History, cache_path  # noqa: E402
 from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: E402
 from .mapview import MapView  # noqa: E402
@@ -53,6 +53,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._opening: tuple[str, procscan.RescueProcess | None,
                              str | None] | None = None
         self.loader = Loader(self._on_loaded)
+        # notifications: unreadable bytes at the last "new errors" message
+        self._notified_problem = 0
+        self._error_throttle = events.ErrorThrottle()
+        self._finished_notified = False
 
         self._build_actions()
         self._build_ui()
@@ -98,6 +102,12 @@ class MainWindow(Adw.ApplicationWindow):
         units.connect("change-state", self._on_units)
         self.add_action(units)
 
+        notify = Gio.SimpleAction.new_stateful(
+            "notifications", None,
+            GLib.Variant("b", self.settings.notifications))
+        notify.connect("change-state", self._on_notifications)
+        self.add_action(notify)
+
         cells = Gio.SimpleAction.new_stateful(
             "cell-size", GLib.VariantType("s"),
             GLib.Variant("s", self.settings.cell_size))
@@ -114,6 +124,7 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append_section(None, section)
         section = Gio.Menu()
         section.append("Binary Units (MiB, GiB)", "win.binary-units")
+        section.append("Notifications", "win.notifications")
         sizes = Gio.Menu()
         for key in CELL_SIZES:
             sizes.append(key.capitalize(), f"win.cell-size::{key}")
@@ -325,6 +336,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _set_mapfile(self, mapfile: mf.Mapfile, sig,
                      new_file: bool = False) -> None:
+        old = self.mapfile
+        if new_file or old is None:
+            self._notified_problem = events.problem_bytes(mapfile)
+            self._error_throttle.reset()
+            self._finished_notified = mapfile.finished
+        else:
+            self._check_events(old, mapfile)
         self.mapfile = mapfile
         self._file_sig = sig
         self._load_error = None
@@ -368,6 +386,11 @@ class MainWindow(Adw.ApplicationWindow):
             if self.live and not any(p.pid == self.process.pid
                                      for p in self.processes):
                 self.process_ended = True
+                if self.mapfile:
+                    ev = events.process_ended(self.mapfile, self.process.pid,
+                                              self.settings.binary_units)
+                    if not (ev.kind == "finished" and self._finished_notified):
+                        self._notify(ev)
                 self.rate.reset()
                 self._update_texts()
                 self._update_banner()
@@ -433,6 +456,41 @@ class MainWindow(Adw.ApplicationWindow):
         if self.mapfile:
             self._update_rate()
         return GLib.SOURCE_CONTINUE
+
+    # ------------------------------------------------------- notifications
+
+    def _check_events(self, old: mf.Mapfile, new: mf.Mapfile) -> None:
+        binary = self.settings.binary_units
+        for ev in events.compare(old, new, binary):
+            if ev.kind == "finished":
+                self._finished_notified = True
+            self._notify(ev)
+        problem = events.problem_bytes(new)
+        err = events.new_errors(new, self._notified_problem, binary)
+        if err and self._error_throttle.allow(time.monotonic()):
+            self._notify(err)
+            self._notified_problem = problem
+        elif problem < self._notified_problem:
+            self._notified_problem = problem  # trimming recovered data
+
+    def _notify(self, ev: events.Event) -> None:
+        """Toast while the window is in front, desktop notification else."""
+        if not self.settings.notifications:
+            return
+        if self.is_active():
+            self.toast(f"{ev.title}: {ev.body}")
+            return
+        n = Gio.Notification.new(ev.title)
+        n.set_body(ev.body)
+        n.set_priority(Gio.NotificationPriority.HIGH if ev.urgent
+                       else Gio.NotificationPriority.NORMAL)
+        # one notification per kind: a newer one replaces the older
+        self.get_application().send_notification(f"rescuemap-{ev.kind}", n)
+
+    def _on_notifications(self, action, value) -> None:
+        action.set_state(value)
+        self.settings.notifications = value.get_boolean()
+        self.settings.save()
 
     def _save_history(self) -> None:
         if self.path and self.history.samples:

@@ -120,6 +120,44 @@ class WindowTest(unittest.TestCase):
         from rescuemap.history import History, cache_path
         self.assertEqual(len(History.load(cache_path(path)).samples), 1)
 
+    def test_notifications(self):
+        path = os.path.join(self.tmp.name, "notify.map")
+        with open(path, "w") as f:
+            f.write(MAPFILE)
+        self.assertTrue(self.open_and_wait(path))
+        sent = []
+        app = self.win.get_application()
+        app.send_notification = lambda nid, n: sent.append(nid)
+        self.win.is_active = lambda: False     # window in the background
+        try:
+            # ddrescue finds more errors and then finishes
+            more = MAPFILE.replace("0x20000000     ?", "0x20000000     *").replace(
+                "0x20001000  0x1FFFF000  ?", "0x20001000  0x00010000  *\n"
+                "0x20011000  0x1FFEF000  +")
+            self.rewrite(path, more)
+            self.assertEqual(sent, ["rescuemap-phase", "rescuemap-errors"])
+            done = more.replace("0x20000000     *", "0x20000000     +")
+            self.rewrite(path, done)
+            self.assertEqual(sent[-1], "rescuemap-finished")
+            n = len(sent)
+            self.rewrite(path, done.replace("# Current", "#  Current"))
+            self.assertEqual(len(sent), n)        # nothing new
+        finally:
+            del self.win.is_active
+            del app.send_notification
+
+    def rewrite(self, path, text):
+        import time
+        with open(path, "w") as f:
+            f.write(text)
+        self.win.reload()
+        ctx = self.GLib.MainContext.default()
+        deadline = time.monotonic() + 5
+        while self.win.loader.busy and time.monotonic() < deadline:
+            ctx.iteration(False)
+            time.sleep(0.005)
+        self.iterate()
+
     def test_render_offscreen(self):
         import cairo
         path = os.path.join(self.tmp.name, "render.map")
