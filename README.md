@@ -148,8 +148,15 @@ Limitations:
 
 ddrescue rewrites the mapfile in place every few seconds (more rarely for
 large mapfiles, see `--mapfile-interval`). ddrescuemap checks its modification
-time once per second and parses it again when it changed. A file that is
-caught half-written (no final newline) is ignored until the next check.
+time once per second and parses it again when it changed.
+
+A read can catch the file half-written. It is ignored until the next
+check if it does not end with a newline or the file changed while it was
+read. A read that ends exactly at a line break looks valid but lacks the
+last blocks. Since a mapfile never gets shorter and the rescued amount
+never shrinks during a rescue, such a state is only accepted if the file
+is still unchanged on the next check (e.g. when a new rescue reuses the
+mapfile).
 
 Statuses and colors:
 
