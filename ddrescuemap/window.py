@@ -16,7 +16,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 from . import mapfile as mf  # noqa: E402
 from . import events, export, procscan  # noqa: E402
 from .history import History, cache_path  # noqa: E402
-from .loader import Loader, LoadResult, describe_error, file_signature  # noqa: E402
+from .loader import Loader, LoadResult, describe_error  # noqa: E402
 from .mapview import MapView  # noqa: E402
 from .processes import ProcessList  # noqa: E402
 from .settings import CELL_SIZES, Settings  # noqa: E402
@@ -296,16 +296,14 @@ class MainWindow(Adw.ApplicationWindow):
             self._check_file()
 
     def _check_file(self) -> None:
-        """Reload the mapfile in the background if it changed on disk."""
+        """Reload the mapfile in the background if it changed on disk.
+
+        No file access here: the loader thread compares the signature.
+        """
         if not self.path or self.loader.busy:
             return
-        try:
-            sig = file_signature(self.path)
-        except OSError as e:
-            self._show_load_error(describe_error(e))
-            return
-        if sig != self._file_sig:
-            self.loader.load(self.path, self.domain_path, self._generation)
+        self.loader.load(self.path, self.domain_path, self._generation,
+                         known_sig=self._file_sig)
 
     def _on_loaded(self, result: LoadResult, generation: int) -> None:
         if generation != self._generation:
@@ -334,6 +332,8 @@ class MainWindow(Adw.ApplicationWindow):
             self._set_mapfile(result.mapfile, result.sig, new_file=True)
             self.stack.set_visible_child_name("main")
         elif result.path == self.path:
+            if result.unchanged:
+                return
             if result.incomplete:
                 return  # ddrescue is writing it right now; retry on next tick
             if result.mapfile is None:

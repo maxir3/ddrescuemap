@@ -41,6 +41,26 @@ class ReadTest(unittest.TestCase):
         self.assertTrue(r.incomplete)
         self.assertIsNotNone(r.sig)
 
+    def test_unchanged_file_is_not_parsed(self):
+        path = self.write("a.map", GOOD)
+        sig = loader.read(path, None).sig
+        orig = mf.load
+        mf.load = lambda *a: self.fail("parsed an unchanged file")
+        try:
+            r = loader.read(path, None, known_sig=sig)
+        finally:
+            mf.load = orig
+        self.assertTrue(r.unchanged)
+        self.assertIsNone(r.mapfile)
+        self.assertIsNone(r.error)
+        self.assertEqual(r.sig, sig)
+
+    def test_changed_file_is_parsed(self):
+        path = self.write("a.map", GOOD)
+        r = loader.read(path, None, known_sig=(0, 0))
+        self.assertFalse(r.unchanged)
+        self.assertIsNotNone(r.mapfile)
+
     def test_empty_mapfile(self):
         r = loader.read(self.write("a.map", "0x0 ? 1\n"), None)
         self.assertIsInstance(r.error, mf.MapfileError)
@@ -79,12 +99,33 @@ class LoaderTest(unittest.TestCase):
             self.assertEqual(got, [(paths[0], 0), (paths[2], 2)])
             self.assertFalse(ld.busy)
 
+    def test_known_sig_is_passed_to_read(self):
+        """The window checks for changes this way: the stat call on a slow
+        network filesystem must not block the main loop."""
+        calls = []
+        orig = loader.read
+        loader.read = lambda *a, **kw: calls.append((a, kw)) or \
+            loader.LoadResult(a[0], a[1])
+        try:
+            ld = loader.Loader(lambda r, token: None)
+            ld.load("/a.map", None, 0, known_sig=(1, 2))
+            ld.load("/b.map", None, 1, known_sig=(3, 4))   # queued
+            ctx = GLib.MainContext.default()
+            deadline = time.monotonic() + 5
+            while (ld.busy or len(calls) < 2) and time.monotonic() < deadline:
+                ctx.iteration(False)
+                time.sleep(0.005)
+        finally:
+            loader.read = orig
+        self.assertEqual([kw["known_sig"] for _a, kw in calls],
+                         [(1, 2), (3, 4)])
+
     def test_unexpected_exception_does_not_block(self):
         """A crash while reading must not leave the loader busy forever."""
         got = []
         ld = loader.Loader(lambda r, token: got.append(r))
         orig = loader.read
-        loader.read = lambda *a: 1 / 0
+        loader.read = lambda *a, **kw: 1 / 0
         try:
             with contextlib.redirect_stderr(io.StringIO()):
                 ld.load("/x.map", None, 0)
