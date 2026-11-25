@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 import traceback
 from html import escape
@@ -50,6 +51,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.history = History()
         self._history_saved = 0.0
         self._last_scan = 0.0
+        self._scanning = False      # a scan runs in a thread
+        self._scan_again = False    # a forced scan waits for it
+        self._closed = False
         # every open/close starts a new generation; results of older
         # loads are ignored
         self._generation = 0
@@ -260,7 +264,7 @@ class MainWindow(Adw.ApplicationWindow):
         """
         path = os.path.abspath(path)
         if process is None:
-            self.processes = procscan.find_rescues()
+            # the last scan; a newer process is adopted by the next one
             process = self._process_for(path)
         if domain_path is None and process is not None:
             domain_path = process.domain_mapfile
@@ -394,11 +398,43 @@ class MainWindow(Adw.ApplicationWindow):
         self.open_mapfile(p.mapfile, p)
 
     def _scan(self, force: bool = False) -> None:
+        """Look for ddrescue processes in a thread (see find_rescues)."""
+        if self._scanning:
+            self._scan_again = self._scan_again or force
+            return
         now = time.monotonic()
         if not force and now - self._last_scan < SCAN_INTERVAL_S:
             return
         self._last_scan = now
-        self.processes = procscan.find_rescues()
+        self._scanning = True
+        threading.Thread(target=self._scan_thread, name="ddrescuemap-scan",
+                         daemon=True).start()
+
+    def _scan_thread(self) -> None:
+        try:
+            processes = procscan.find_rescues()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            processes = None
+        GLib.idle_add(self._scan_done, processes,
+                      priority=GLib.PRIORITY_DEFAULT)
+
+    def _scan_done(self, processes) -> bool:
+        self._scanning = False
+        if self._closed:
+            return GLib.SOURCE_REMOVE
+        try:
+            if processes is not None:
+                self._apply_scan(processes)
+        except Exception as e:  # noqa: BLE001
+            self._report_error(e)
+        if self._scan_again:
+            self._scan_again = False
+            self._scan(force=True)
+        return GLib.SOURCE_REMOVE
+
+    def _apply_scan(self, processes: list[procscan.RescueProcess]) -> None:
+        self.processes = processes
         current = self.process.pid if self.process else None
         self.proc_list.set_processes(self.processes, current)
         self.empty_list.set_processes(self.processes, current)
@@ -486,12 +522,15 @@ class MainWindow(Adw.ApplicationWindow):
             if self.mapfile:
                 self._update_rate()
         except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            msg = f"{type(e).__name__}: {e}"
-            if msg != self._tick_error:  # don't toast the same error every second
-                self._tick_error = msg
-                self.toast(f"Internal error: {msg}")
+            self._report_error(e)
         return GLib.SOURCE_CONTINUE
+
+    def _report_error(self, e: Exception) -> None:
+        traceback.print_exc()
+        msg = f"{type(e).__name__}: {e}"
+        if msg != self._tick_error:  # don't toast the same error every second
+            self._tick_error = msg
+            self.toast(f"Internal error: {msg}")
 
     def _check_stall(self) -> None:
         text = event = None
@@ -598,6 +637,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.settings.save()
 
     def _on_close(self, *_a) -> bool:
+        self._closed = True
         GLib.source_remove(self._timer)
         self.save_state()
         return False

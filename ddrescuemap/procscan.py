@@ -111,6 +111,9 @@ class RescueProcess:
     # --mapfile-interval save interval in seconds; None: automatic
     # (30 s to 5 min depending on the mapfile size)
     mapfile_interval: float | None = None
+    # checked once by the scan; on a network share busy with ddrescue's
+    # writes, every file access can take seconds
+    mapfile_readable: bool = False
 
     @property
     def has_mapfile(self) -> bool:
@@ -119,10 +122,6 @@ class RescueProcess:
     @property
     def mapfile_resolved(self) -> bool:
         return self.mapfile is not None and os.path.isabs(self.mapfile)
-
-    @property
-    def mapfile_readable(self) -> bool:
-        return self.mapfile_resolved and os.access(self.mapfile, os.R_OK)
 
     @property
     def problem(self) -> str | None:
@@ -172,16 +171,19 @@ def read_process(pid: int, proc_root: str = "/proc") -> RescueProcess | None:
         cwd = None
     args = parse_args(argv[1:])
     pos = args.positional
+    mapfile = _resolve(pos[2], cwd) if len(pos) > 2 else None
     return RescueProcess(
         pid=pid,
         uid=uid,
         infile=_resolve(pos[0], cwd) if len(pos) > 0 else None,
         outfile=_resolve(pos[1], cwd) if len(pos) > 1 else None,
-        mapfile=_resolve(pos[2], cwd) if len(pos) > 2 else None,
+        mapfile=mapfile,
         domain_mapfile=_resolve(args.options.get("domain-mapfile"), cwd),
         cwd=cwd,
         cmdline=" ".join(argv),
         mapfile_interval=save_interval(args.options.get("mapfile-interval")),
+        mapfile_readable=(mapfile is not None and os.path.isabs(mapfile)
+                          and os.access(mapfile, os.R_OK)),
     )
 
 
@@ -239,7 +241,11 @@ def process_status(pid: int, proc_root: str = "/proc") -> ProcessStatus | None:
 
 
 def find_rescues(proc_root: str = "/proc") -> list[RescueProcess]:
-    """All running ddrescue processes, sorted by PID."""
+    """All running ddrescue processes, sorted by PID.
+
+    Checks whether each mapfile is readable, which can take seconds on a
+    busy network share: the window calls this outside the main loop.
+    """
     result = []
     try:
         entries = os.listdir(proc_root)

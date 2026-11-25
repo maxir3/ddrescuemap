@@ -197,6 +197,48 @@ class WindowTest(unittest.TestCase):
             self.win.process = None
             self.win.close_mapfile()
 
+    def test_scan_runs_outside_the_main_thread(self):
+        """Checking a mapfile on a busy network share can take seconds."""
+        import threading
+        import time
+        from ddrescuemap import procscan, window
+        threads = []
+        proc = procscan.RescueProcess(
+            4711, 0, "/dev/sdx", "o.img", "/nonexistent/o.map", None, "/",
+            "ddrescue /dev/sdx o.img /nonexistent/o.map")
+
+        def find(*a):
+            threads.append(threading.current_thread())
+            return [proc]
+        orig = window.procscan.find_rescues
+        window.procscan.find_rescues = find
+        try:
+            self.win._scan(force=True)
+            self.assertEqual(self.win.processes, [])   # not done yet
+            ctx = self.GLib.MainContext.default()
+            deadline = time.monotonic() + 5
+            while self.win._scanning and time.monotonic() < deadline:
+                ctx.iteration(False)
+                time.sleep(0.005)
+            self.assertEqual(self.win.processes, [proc])
+            self.assertTrue(self.win.empty_list.get_visible())
+            self.assertEqual(len(threads), 1)
+            self.assertIsNot(threads[0], threading.main_thread())
+            # opening a file uses the result of the last scan
+            self.win.open_mapfile("/nonexistent/other.map")
+            self.assertEqual(len(threads), 1)
+        finally:
+            window.procscan.find_rescues = orig
+            self.win.processes = []
+            self.win.close_mapfile()
+            ctx = self.GLib.MainContext.default()
+            deadline = time.monotonic() + 5
+            while (self.win._scanning or self.win._opening) \
+                    and time.monotonic() < deadline:
+                ctx.iteration(False)
+                time.sleep(0.005)
+            self.iterate()
+
     def test_tick_survives_errors(self):
         import contextlib
         import io

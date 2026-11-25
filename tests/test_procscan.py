@@ -135,6 +135,16 @@ class FindRescuesTest(unittest.TestCase):
         self.assertIn("relative path", rel.problem)
         self.assertIn("not readable", missing.problem)
 
+    def test_readability_is_checked_during_the_scan(self):
+        """problem must not access the file: the process lists call it in
+        the main loop, and on a busy network share that takes seconds."""
+        self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "disk.map"],
+                      cwd=self.work.name)
+        p = procscan.find_rescues(self.proc.root)[0]
+        os.remove(self.mapfile)
+        self.assertTrue(p.mapfile_readable)
+        self.assertIsNone(p.problem)
+
     def test_process_status(self):
         self.proc.add(200, "ddrescue", ["ddrescue", "a", "b", "c"])
         with open(os.path.join(self.proc.root, "200", "stat"), "w") as f:
