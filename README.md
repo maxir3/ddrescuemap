@@ -190,6 +190,10 @@ Mapfiles are read and parsed in a background thread. A mapfile with
 500 000 lines takes about 0.4 s to parse; the window keeps reacting in the
 meantime (longest pause of the main loop about 30 ms).
 
+The main loop does not touch the mapfile at all: checking it for changes
+and looking for ddrescue processes also run in threads. On a network share
+that ddrescue is writing to, a single `stat()` can take seconds.
+
 ### Rate and remaining time
 
 The rate is the increase of rescued bytes over the last five minutes,
