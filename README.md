@@ -93,12 +93,16 @@ sudo make install                    # into /usr/local
 sudo make install PREFIX=/usr        # or into /usr
 ```
 
-On Arch Linux, `packaging/arch/PKGBUILD` builds a package from the source
-tree:
+On Arch Linux, install the [AUR package](https://aur.archlinux.org/packages/ddrescuemap)
+with an AUR helper, or build a package from the source tree with
+`packaging/arch/PKGBUILD`:
 
 ```sh
 cd packaging/arch && makepkg -si
 ```
+
+`packaging/aur/` holds the PKGBUILD and `.SRCINFO` of the AUR package,
+which builds from the release tarball.
 
 ### Keyboard shortcuts
 
