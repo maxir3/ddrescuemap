@@ -10,7 +10,8 @@ pkgdesc="Live view of GNU ddrescue rescues: finds running ddrescue processes and
 arch=('any')
 url="https://github.com/maxir3/ddrescuemap"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita' 'glib2' 'pango'
+         'hicolor-icon-theme')
 optdepends=('ddrescue: the data recovery tool whose mapfiles are shown')
 checkdepends=('desktop-file-utils')
 source=()
