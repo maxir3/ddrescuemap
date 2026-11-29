@@ -75,34 +75,42 @@ These are standard packages on current distributions, for example:
 
 No pip packages are needed.
 
-## Usage
+## Installation
 
-Run directly from the source tree:
+On Arch Linux, install the [AUR package](https://aur.archlinux.org/packages/ddrescuemap)
+with an AUR helper, or by hand:
 
 ```sh
-python3 -m ddrescuemap               # find a running ddrescue
-python3 -m ddrescuemap disk.map      # open a mapfile
-python3 -m ddrescuemap -m domain.map disk.map
-python3 -m ddrescuemap --list        # print running ddrescue processes
+paru -S ddrescuemap                  # or yay -S ddrescuemap
+# without a helper:
+git clone https://aur.archlinux.org/ddrescuemap.git
+cd ddrescuemap && makepkg -si
 ```
 
-Or install it (desktop entry and icon included):
+On other distributions, install the packages listed under
+[Requirements](#requirements) and then ddrescuemap itself (desktop entry
+and icon included):
 
 ```sh
 sudo make install                    # into /usr/local
 sudo make install PREFIX=/usr        # or into /usr
 ```
 
-On Arch Linux, install the [AUR package](https://aur.archlinux.org/packages/ddrescuemap)
-with an AUR helper, or build a package from the source tree with
-`packaging/arch/PKGBUILD`:
-
-```sh
-cd packaging/arch && makepkg -si
-```
+Or run it directly from the source tree without installing, using
+`python3 -m ddrescuemap` instead of `ddrescuemap` below.
 
 `packaging/aur/` holds the PKGBUILD and `.SRCINFO` of the AUR package,
-which builds from the release tarball.
+which builds from the release tarball. `packaging/arch/PKGBUILD` builds a
+package from the source tree instead (`cd packaging/arch && makepkg -si`).
+
+## Usage
+
+```sh
+ddrescuemap                          # find a running ddrescue
+ddrescuemap disk.map                 # open a mapfile
+ddrescuemap -m domain.map disk.map
+ddrescuemap --list                   # print running ddrescue processes
+```
 
 ### Keyboard shortcuts
 
